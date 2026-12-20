@@ -15,7 +15,6 @@ const API_URL = (
     import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000'
 ).replace(/\/$/, '');
 
-type ProductStatus = 'active' | 'draft' | 'archived';
 
 function ProductManagement() {
     const [products, setProducts] = useState<Product[]>([]);

@@ -34,7 +34,6 @@ function Products() {
 
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState('');
-    const [mobileMenu, setMobileMenu] = useState(false);
     const [mobileFilters, setMobileFilters] = useState(false);
 
     const loadProducts = useCallback(async () => {

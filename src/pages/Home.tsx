@@ -358,7 +358,7 @@ export default function Home() {
                             AI နဲ့ အရောင်းလုပ်ငန်းစဉ်တွေကို စနစ်တကျ စီမံဖို့ အခုပဲ စတင်လိုက်ပါ။
                         </p>
                         <Link to="/register" className="mt-8 inline-flex items-center gap-3 rounded-2xl bg-white px-8 py-4 font-black text-violet-700 shadow-lg transition hover:-translate-y-1 hover:bg-violet-50">
-                            Create Free Account <ArrowIcon />
+                                 Free Account <ArrowIcon />
                         </Link>
                     </div>
                 </section>

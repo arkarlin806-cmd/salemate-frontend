@@ -205,7 +205,6 @@ export default function OrderShow() {
     }
 
     const canConfirm = order.status === 'pending_confirmation';
-    const canCancel = order.status === 'pending_confirmation';
 
     return (
         <div className="min-h-[65vh] bg-slate-200 px-4 py-10 sm:px-6 lg:px-8">
