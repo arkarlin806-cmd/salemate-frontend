@@ -2,6 +2,7 @@
 import { useState } from 'react';
 import axios from 'axios';
 import api from '../services/api';
+import { getCsrfCookie } from '../services/api';
 import {
     User,
     Mail,
@@ -53,61 +54,52 @@ function Register() {
         }));
     };
 
-    const handleSubmit = async (
-        e: React.FormEvent<HTMLFormElement>
-    ) => {
-        e.preventDefault();
-
-        setErrors({});
-        setMessage('');
-        setLoading(true);
-
-        try {
-            // Step 1: Get CSRF Cookie
-            // await api.get('/sanctum/csrf-cookie');
-            await axios.get(
-                'http://localhost:8000/sanctum/csrf-cookie',
-                {
-                    withCredentials: true,
-                }
-            );
-            const response = await api.post(
-                '/auth/register',
-                form
-            );
-            // Step 2: Register User
-            // const response = await api.post(
-            //     '/api/auth/register',
-            //     form
-            // );
-
-            setMessage(response.data.message);
-
-            setForm({
-                name: '',
-                email: '',
-                password: '',
-                password_confirmation: '',
-            });
-
-        } catch (error) {
-        console.error('Registration Error:', error);
     
+const handleSubmit = async (
+    e: React.FormEvent<HTMLFormElement>
+) => {
+    e.preventDefault();
+
+    setErrors({});
+    setMessage('');
+    setLoading(true);
+
+    try {
+        // Step 1: Get CSRF Cookie from Vercel proxy
+        await getCsrfCookie();
+
+        // Step 2: Register User
+        const response = await api.post('/auth/register', form);
+
+        setMessage(
+            response.data.message || 'Account created successfully!'
+        );
+
+        setForm({
+            name: '',
+            email: '',
+            password: '',
+            password_confirmation: '',
+        });
+
+    } catch (error: unknown) {
+        console.error('Registration Error:', error);
+
         if (axios.isAxiosError(error)) {
             console.error('Request URL:', error.config?.url);
             console.error('HTTP Status:', error.response?.status);
             console.error('Server Response:', error.response?.data);
-    
+
             const status = error.response?.status;
             const data = error.response?.data;
-    
+
             if (data?.errors) {
                 const validationErrors: Record<string, string> = {};
-    
+
                 Object.entries(data.errors).forEach(([key, messages]) => {
                     validationErrors[key] = (messages as string[])[0];
                 });
-    
+
                 setErrors(validationErrors);
                 setMessage('Please check the form fields.');
             } else {
@@ -122,8 +114,7 @@ function Register() {
     } finally {
         setLoading(false);
     }
-    
-    };
+};
 
     const inputClass =
         'w-full rounded-xl border border-slate-200 bg-slate-50 py-3 pl-11 pr-4 outline-none transition focus:border-indigo-500 focus:ring-4 focus:ring-indigo-100';
