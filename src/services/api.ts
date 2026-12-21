@@ -25,6 +25,7 @@ export const getCsrfCookie = async (): Promise<void> => {
         withXSRFToken: true,
         headers: {
             Accept: 'application/json',
+            'X-Requested-With': 'XMLHttpRequest',
         },
     });
 };
