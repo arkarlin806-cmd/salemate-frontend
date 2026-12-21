@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import axios from 'axios';
 import api from '../services/api';
-import { getCsrfCookie } from '../services/api';
+import { getCsrfCookie } from '../services/csrf';
 import {
     User,
     Mail,
