@@ -18,6 +18,7 @@ const navigation = [
             { label: 'Products', path: '/admin/products', icon: '📦' },
             { label: 'Categories', path: '/admin/categories', icon: '▤' },
             { label: 'Inventory', path: '/admin/inventory', icon: '🏬' },
+            { label: 'warehouses', path: '/admin/warehouses', icon: '🏬' },
         ],
     },
     {
