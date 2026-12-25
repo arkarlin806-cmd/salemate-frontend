@@ -662,7 +662,7 @@ export default function ConversationManagement() {
 
             {/* Inbox */}
             {/* <div className="grid min-h-0 flex-1 grid-rows-[minmax(180px,0.8fr)_minmax(260px,1.2fr)] overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm lg:grid-cols-[380px_minmax(0,1fr)] lg:grid-rows-1"> */}
-            <div className="grid min-h-[780px] flex-1 grid-rows-[minmax(180px,0.8fr)_minmax(260px,1.2fr)] overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm lg:grid-cols-[380px_minmax(0,1fr)] lg:grid-rows-1">
+            <div className="grid min-h-[980px] flex-1 grid-rows-[minmax(180px,0.8fr)_minmax(260px,1.2fr)] overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm lg:grid-cols-[380px_minmax(0,1fr)] lg:grid-rows-1">
                 {/* ================================== */}
                 {/* LEFT: CONVERSATION LIST */}
                 {/* ================================== */}
