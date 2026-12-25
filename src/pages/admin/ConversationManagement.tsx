@@ -32,11 +32,19 @@ import {
     type ConversationChannel,
 } from '../../services/conversationService';
 
+// ==========================================
+// STATUS STYLES
+// ==========================================
+
 const statusStyles: Record<ConversationStatus, string> = {
     open: 'bg-emerald-50 text-emerald-700 border-emerald-200',
     pending: 'bg-amber-50 text-amber-700 border-amber-200',
     resolved: 'bg-slate-100 text-slate-600 border-slate-200',
 };
+
+// ==========================================
+// HELPERS
+// ==========================================
 
 const formatDate = (value?: string | null): string => {
     if (!value) return '—';
@@ -68,6 +76,10 @@ const createIdempotencyKey = (): string => {
         .toString(36)
         .slice(2)}`;
 };
+
+// ==========================================
+// MAIN COMPONENT
+// ==========================================
 
 export default function ConversationManagement() {
     const [conversations, setConversations] = useState<Conversation[]>([]);
@@ -112,7 +124,12 @@ export default function ConversationManagement() {
 
     const detailFetchInFlightRef = useRef(false);
 
-    // Keep selected conversation ID synchronized
+    const detailRequestIdRef = useRef(0);
+
+    // ==========================================
+    // SYNC SELECTED CONVERSATION
+    // ==========================================
+
     useEffect(() => {
         selectedIdRef.current = selected?.id ?? null;
     }, [selected?.id]);
@@ -147,7 +164,6 @@ export default function ConversationManagement() {
 
                 setConversations(items);
 
-                // Update selected conversation without removing its detail
                 const currentSelectedId = selectedIdRef.current;
 
                 if (currentSelectedId !== null) {
@@ -181,7 +197,7 @@ export default function ConversationManagement() {
         [search, status, channel]
     );
 
-    // Initial load and filter/search changes
+    // Initial load and filters
     useEffect(() => {
         const timer = window.setTimeout(() => {
             void loadConversations(false);
@@ -190,7 +206,7 @@ export default function ConversationManagement() {
         return () => window.clearTimeout(timer);
     }, [loadConversations]);
 
-    // Background conversation list polling: every 5 seconds
+    // Background conversation list refresh
     useEffect(() => {
         const timer = window.setInterval(() => {
             if (document.visibilityState === 'visible') {
@@ -206,6 +222,8 @@ export default function ConversationManagement() {
     // ==========================================
 
     const openConversation = async (conversation: Conversation) => {
+        const requestId = ++detailRequestIdRef.current;
+
         selectedIdRef.current = conversation.id;
 
         setSelected(conversation);
@@ -226,8 +244,10 @@ export default function ConversationManagement() {
                 conversation.id
             );
 
-            // Ignore stale response when user switches conversation
-            if (selectedIdRef.current !== conversation.id) {
+            if (
+                selectedIdRef.current !== conversation.id ||
+                detailRequestIdRef.current !== requestId
+            ) {
                 return;
             }
 
@@ -241,16 +261,18 @@ export default function ConversationManagement() {
 
             setMessages(sortedMessages);
         } catch (err: any) {
-            if (selectedIdRef.current === conversation.id) {
+            if (
+                selectedIdRef.current === conversation.id &&
+                detailRequestIdRef.current === requestId
+            ) {
                 setError(
                     err?.response?.data?.message ??
                     'Conversation detail ကို ရယူလို့မရပါ။'
                 );
             }
         } finally {
-            detailFetchInFlightRef.current = false;
-
-            if (selectedIdRef.current === conversation.id) {
+            if (detailRequestIdRef.current === requestId) {
+                detailFetchInFlightRef.current = false;
                 setDetailLoading(false);
             }
         }
@@ -263,12 +285,11 @@ export default function ConversationManagement() {
     const refreshSelectedConversation = async (id: number) => {
         const response = await conversationService.getById(id);
 
-        const detail = response.data.data;
-
-        // Prevent old conversation response replacing current conversation
         if (selectedIdRef.current !== id) {
             return;
         }
+
+        const detail = response.data.data;
 
         setSelected((previous) =>
             previous?.id === id
@@ -310,8 +331,11 @@ export default function ConversationManagement() {
 
         if (!conversationId) return;
 
+        let active = true;
+
         const refreshDetail = async () => {
             if (
+                !active ||
                 document.visibilityState !== 'visible' ||
                 detailFetchInFlightRef.current
             ) {
@@ -336,7 +360,10 @@ export default function ConversationManagement() {
             void refreshDetail();
         }, 3000);
 
-        return () => window.clearInterval(timer);
+        return () => {
+            active = false;
+            window.clearInterval(timer);
+        };
     }, [selected?.id]);
 
     // ==========================================
@@ -518,8 +545,6 @@ export default function ConversationManagement() {
                     err?.response?.data?.message ??
                     'Reply request မအောင်မြင်ပါ။ ထပ်ကြိုးစားနိုင်ပါတယ်။',
             });
-
-            // Keep message and idempotency key for safe retry.
         } finally {
             setReplyLoading(false);
         }
@@ -550,9 +575,9 @@ export default function ConversationManagement() {
     // ==========================================
 
     return (
-        <div className="flex h-dvh flex-col gap-5 overflow-hidden bg-slate-50/70 p-4 md:gap-6 md:p-7">
+        <div className="flex min-h-screen flex-col gap-5 overflow-x-hidden bg-slate-50/70 p-4 md:gap-6 md:p-7">
 
-            {/* Header */}
+            {/* HEADER */}
             <div className="flex shrink-0 flex-col justify-between gap-4 md:flex-row md:items-center">
                 <div>
                     <div className="mb-2 flex items-center gap-2 text-sm font-semibold text-indigo-600">
@@ -583,7 +608,7 @@ export default function ConversationManagement() {
                 </button>
             </div>
 
-            {/* Error */}
+            {/* ERROR */}
             {error && (
                 <div className="flex shrink-0 items-center gap-2 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">
                     <AlertCircle size={17} />
@@ -600,7 +625,7 @@ export default function ConversationManagement() {
                 </div>
             )}
 
-            {/* Statistics */}
+            {/* STATISTICS */}
             <div className="grid shrink-0 grid-cols-2 gap-3 lg:grid-cols-4">
                 {[
                     {
@@ -660,16 +685,19 @@ export default function ConversationManagement() {
                 })}
             </div>
 
-            {/* Inbox */}
-            <div className="grid min-h-0 flex-1 grid-rows-[minmax(180px,0.8fr)_minmax(260px,1.2fr)] overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm lg:grid-cols-[380px_minmax(0,1fr)] lg:grid-rows-1">
+            {/* ================================== */}
+            {/* INBOX */}
+            {/* ================================== */}
+
+            <div className="grid min-h-[680px] flex-1 grid-rows-[minmax(220px,0.8fr)_minmax(420px,1.2fr)] overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm lg:min-h-[820px] lg:grid-cols-[380px_minmax(0,1fr)] lg:grid-rows-1">
 
                 {/* ================================== */}
                 {/* LEFT: CONVERSATION LIST */}
                 {/* ================================== */}
 
-                <section className="flex min-h-500 flex-col overflow-hidden border-b border-slate-200 lg:border-b-0 lg:border-r">
+                <section className="flex min-h-0 flex-col overflow-hidden border-b border-slate-200 lg:border-b-0 lg:border-r">
 
-                    {/* Search & Filters */}
+                    {/* SEARCH & FILTERS */}
                     <div className="shrink-0 space-y-3 border-b border-slate-100 p-4">
                         <div className="relative">
                             <Search
@@ -718,7 +746,7 @@ export default function ConversationManagement() {
                         </div>
                     </div>
 
-                    {/* Scrollable Conversation List */}
+                    {/* SCROLLABLE CONVERSATION LIST */}
                     <div
                         className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain"
                         style={{
@@ -821,10 +849,11 @@ export default function ConversationManagement() {
                 </section>
 
                 {/* ================================== */}
-                {/* RIGHT: CONVERSATION DETAIL */}
+                {/* RIGHT: CHAT DETAIL */}
                 {/* ================================== */}
 
-                <section className="flex min-h-0 flex-col overflow-hidden">
+                <section className="flex min-h-0 h-full flex-col overflow-hidden">
+
                     {!selected ? (
                         <div className="flex min-h-0 flex-1 flex-col items-center justify-center p-8 text-center">
                             <div className="rounded-3xl bg-indigo-50 p-6">
@@ -844,7 +873,7 @@ export default function ConversationManagement() {
                         </div>
                     ) : (
                         <>
-                            {/* Chat Header */}
+                            {/* CHAT HEADER */}
                             <div className="flex shrink-0 flex-col justify-between gap-3 border-b border-slate-100 p-4 sm:flex-row sm:items-center">
                                 <div className="flex items-center gap-3">
                                     <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-indigo-100 font-black text-indigo-700">
@@ -916,7 +945,7 @@ export default function ConversationManagement() {
                                 </div>
                             </div>
 
-                            {/* Customer Info */}
+                            {/* CUSTOMER INFO */}
                             <div className="grid shrink-0 grid-cols-2 gap-3 border-b border-slate-100 bg-slate-50/70 p-4 md:grid-cols-3">
                                 <div>
                                     <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
@@ -953,7 +982,7 @@ export default function ConversationManagement() {
                                 </div>
                             </div>
 
-                            {/* Messages - Independent Scroll */}
+                            {/* MESSAGES - INDEPENDENT SCROLL */}
                             <div
                                 ref={messagesContainerRef}
                                 onScroll={(event) => {
@@ -1057,7 +1086,7 @@ export default function ConversationManagement() {
                                 )}
                             </div>
 
-                            {/* Human Handover & Reply Composer */}
+                            {/* HUMAN HANDOVER & REPLY COMPOSER */}
                             <div className="shrink-0 space-y-3 border-t border-slate-100 bg-white p-4">
 
                                 {replyNotice && (
