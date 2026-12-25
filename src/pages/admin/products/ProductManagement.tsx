@@ -144,28 +144,34 @@ function ProductManagement() {
         }
     };
 
-    const getProductImage = (product: Product) => {
-        const primary = Array.isArray(product.primary_image)
-            ? product.primary_image[0]
-            : product.primary_image;
+    // const getProductImage = (product: Product) => {
+    //     const primary = Array.isArray(product.primary_image)
+    //         ? product.primary_image[0]
+    //         : product.primary_image;
 
-        const imagePath =
-            primary?.image_path ??
-            product.images?.[0]?.image_path;
+    //     const imagePath =
+    //         primary?.image_path ??
+    //         product.images?.[0]?.image_path;
 
-        if (!imagePath) return null;
+    //     if (!imagePath) return null;
 
-        if (
-            imagePath.startsWith('http://') ||
-            imagePath.startsWith('https://')
-        ) {
-            return imagePath;
-        }
+    //     if (
+    //         imagePath.startsWith('http://') ||
+    //         imagePath.startsWith('https://')
+    //     ) {
+    //         return imagePath;
+    //     }
 
-        return `${API_URL}/storage/${imagePath.replace(/^\/+/, '')}`;
-    };
+    //     return `${API_URL}/storage/${imagePath.replace(/^\/+/, '')}`;
+    // };
 
+    const getProductImage = (product: Product): string | null => {
+        const image =
+            product.images?.find((item) => item.is_primary) ??
+            product.images?.[0];
     
+        return image?.image_url || null;
+    };    
 
     const stats = useMemo(() => {
         return {
@@ -563,15 +569,20 @@ function ProductManagement() {
                                     <div className="relative aspect-[4/3] overflow-hidden bg-slate-100">
 
                                         {image ? (
+                                            // <img
+                                            //     src={image}
+                                            //     alt={product.name}
+                                            //     loading="lazy"
+                                            //     className="h-full w-full object-cover transition duration-700 group-hover:scale-105"
+                                            //     onError={(event) => {
+                                            //         event.currentTarget.style.display = 'none';
+                                            //     }}
+                                            // />
                                             <img
-                                                src={image}
-                                                alt={product.name}
-                                                loading="lazy"
-                                                className="h-full w-full object-cover transition duration-700 group-hover:scale-105"
-                                                onError={(event) => {
-                                                    event.currentTarget.style.display = 'none';
-                                                }}
-                                            />
+    src={getProductImage(product) || '/placeholder.png'}
+    alt={product.name}
+    className="h-full w-full object-cover"
+/>
                                         ) : (
                                             <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-slate-100 to-indigo-50">
                                                 <span className="text-6xl opacity-40">
