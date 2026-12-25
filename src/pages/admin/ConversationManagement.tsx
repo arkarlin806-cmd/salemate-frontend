@@ -662,8 +662,7 @@ export default function ConversationManagement() {
 
             {/* Inbox */}
             {/* <div className="grid min-h-0 flex-1 grid-rows-[minmax(180px,0.8fr)_minmax(260px,1.2fr)] overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm lg:grid-cols-[380px_minmax(0,1fr)] lg:grid-rows-1"> */}
-            <div className="grid min-h-[980px] flex-1 grid-rows-[minmax(180px,0.8fr)_minmax(260px,1.2fr)] overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm lg:grid-cols-[380px_minmax(0,1fr)] lg:grid-rows-1">
-                {/* ================================== */}
+            <div className="grid min-h-0 flex-1 grid-rows-[minmax(180px,0.8fr)_minmax(260px,1.2fr)] overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm lg:grid-cols-[380px_minmax(0,1fr)] lg:grid-rows-1">                {/* ================================== */}
                 {/* LEFT: CONVERSATION LIST */}
                 {/* ================================== */}
 
@@ -967,7 +966,7 @@ export default function ConversationManagement() {
                                     autoScrollRef.current =
                                         distanceFromBottom < 120;
                                 }}
-                                className="min-h-[320px] flex-1 space-y-5 overflow-x-hidden overflow-y-auto overscroll-contain bg-slate-50/60 p-4 md:p-6"
+                                className="min-h-0 flex-1 space-y-5 overflow-x-hidden overflow-y-auto overscroll-contain bg-slate-50/60 p-4 md:p-6"
                                 // className="min-h-0 flex-1 space-y-5 overflow-x-hidden overflow-y-auto overscroll-contain bg-slate-50/60 p-4 md:p-6"
                                 style={{
                                     scrollbarWidth: 'thin',
