@@ -46,6 +46,7 @@ import UserDetails from './pages/admin/users/UserDetails';
 import TelegramConnections from './pages/admin/TelegramConnections';
 import WarehouseManagement from './pages/admin/warehouses/WarehouseManagement';
 import ConversationManagement from './pages/admin/ConversationManagement';
+import AdminSettings from './pages/admin/settings/AdminSettings';
 function App() {
     return (
         <BrowserRouter>
@@ -99,6 +100,7 @@ function App() {
 
                     <Route path="telegram-connections" element={<TelegramConnections />}/>
                     <Route path="/admin/conversations" element={<ConversationManagement />}/>
+                    <Route path="/admin/settings" element={<AdminSettings />}/>
                 </Route>
             </Routes>
         </BrowserRouter>
