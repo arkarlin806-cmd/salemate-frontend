@@ -154,25 +154,25 @@ function toFormData(data: ProductFormData): FormData {
 
     return formData;
 }
-function debugFormData(formData: FormData): void {
-    console.group('PRODUCT FORM DATA');
+// function debugFormData(formData: FormData): void {
+//     console.group('PRODUCT FORM DATA');
 
-    formData.forEach((value, key) => {
-        if (value instanceof File) {
-            console.log('IMAGE FILE:', {
-                key,
-                name: value.name,
-                type: value.type,
-                size: value.size,
-                isFile: true,
-            });
-        } else {
-            console.log('FIELD:', key, value);
-        }
-    });
+//     formData.forEach((value, key) => {
+//         if (value instanceof File) {
+//             console.log('IMAGE FILE:', {
+//                 key,
+//                 name: value.name,
+//                 type: value.type,
+//                 size: value.size,
+//                 isFile: true,
+//             });
+//         } else {
+//             console.log('FIELD:', key, value);
+//         }
+//     });
 
-    console.groupEnd();
-}
+//     console.groupEnd();
+// }
 const productService = {
     async getAll(params: {
         search?: string;
