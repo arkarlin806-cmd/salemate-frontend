@@ -617,7 +617,7 @@ export default function ConversationManagement() {
                 </section>
 
                 {/* Conversation Detail */}
-                <section className="flex min-h-[600px] flex-col">
+                <section className="flex fiexd overflow-y-auto min-h-[400px] flex-col">
                     {!selected ? (
                         <div className="flex flex-1 flex-col items-center justify-center p-8 text-center">
                             <div className="rounded-3xl bg-indigo-50 p-6">
