@@ -667,7 +667,7 @@ export default function ConversationManagement() {
                 {/* LEFT: CONVERSATION LIST */}
                 {/* ================================== */}
 
-                <section className="flex min-h-0 flex-col overflow-hidden border-b border-slate-200 lg:border-b-0 lg:border-r">
+                <section className="flex min-h-500 flex-col overflow-hidden border-b border-slate-200 lg:border-b-0 lg:border-r">
 
                     {/* Search & Filters */}
                     <div className="shrink-0 space-y-3 border-b border-slate-100 p-4">
