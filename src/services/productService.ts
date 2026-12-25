@@ -56,6 +56,42 @@ export interface ProductFormData {
     images: File[];
 }
 
+const ALLOWED_IMAGE_TYPES = [
+    'image/jpeg',
+    'image/png',
+    'image/webp',
+];
+
+const MAX_IMAGE_SIZE = 2 * 1024 * 1024;
+
+function validateImages(images: File[]): void {
+    if (!Array.isArray(images)) {
+        throw new Error('Images must be an array.');
+    }
+
+    if (images.length > 10) {
+        throw new Error('Maximum 10 images are allowed.');
+    }
+
+    images.forEach((image, index) => {
+        if (!(image instanceof File)) {
+            throw new Error(`Image ${index + 1} is not a valid file.`);
+        }
+
+        if (!ALLOWED_IMAGE_TYPES.includes(image.type)) {
+            throw new Error(
+                `${image.name}: Only JPG, JPEG, PNG and WEBP images are allowed.`
+            );
+        }
+
+        if (image.size > MAX_IMAGE_SIZE) {
+            throw new Error(
+                `${image.name}: Image size must not exceed 2 MB.`
+            );
+        }
+    });
+}
+
 function toFormData(data: ProductFormData): FormData {
     const formData = new FormData();
 
@@ -68,25 +104,35 @@ function toFormData(data: ProductFormData): FormData {
 
     data.variants.forEach((variant, index) => {
         if (variant.id) {
-            formData.append(`variants[${index}][id]`, String(variant.id));
+            formData.append(
+                `variants[${index}][id]`,
+                String(variant.id)
+            );
         }
 
         formData.append(`variants[${index}][name]`, variant.name);
         formData.append(`variants[${index}][sku]`, variant.sku);
         formData.append(`variants[${index}][barcode]`, variant.barcode);
         formData.append(`variants[${index}][price]`, variant.price);
+
         formData.append(
             `variants[${index}][compare_at_price]`,
             variant.compare_at_price
         );
-        formData.append(`variants[${index}][cost_price]`, variant.cost_price);
+
+        formData.append(
+            `variants[${index}][cost_price]`,
+            variant.cost_price
+        );
+
         formData.append(`variants[${index}][weight]`, variant.weight);
+
         formData.append(
             `variants[${index}][is_active]`,
             variant.is_active ? '1' : '0'
         );
 
-        Object.entries(variant.attributes).forEach(([key, value]) => {
+        Object.entries(variant.attributes || {}).forEach(([key, value]) => {
             if (key.trim() && value.trim()) {
                 formData.append(
                     `variants[${index}][attributes][${key}]`,
@@ -96,16 +142,37 @@ function toFormData(data: ProductFormData): FormData {
         });
     });
 
-    
-        data.images.forEach((image) => {
-            if (image instanceof File) {
-                formData.append('images[]', image, image.name);
-            }
-        });
+    validateImages(data.images || []);
+
+    data.images.forEach((image, index) => {
+        formData.append(
+            `images[${index}]`,
+            image,
+            image.name
+        );
+    });
 
     return formData;
 }
+function debugFormData(formData: FormData): void {
+    console.group('PRODUCT FORM DATA');
 
+    formData.forEach((value, key) => {
+        if (value instanceof File) {
+            console.log('IMAGE FILE:', {
+                key,
+                name: value.name,
+                type: value.type,
+                size: value.size,
+                isFile: true,
+            });
+        } else {
+            console.log('FIELD:', key, value);
+        }
+    });
+
+    console.groupEnd();
+}
 const productService = {
     async getAll(params: {
         search?: string;
@@ -123,21 +190,25 @@ const productService = {
     },
 
     async create(data: ProductFormData) {
-        const response = await api.post(
-            '/admin/products',
-            toFormData(data)
-        );
+        const formData = toFormData(data);
     
-        return response.data;
+        return api.post('/admin/products', formData, {
+            headers: {
+                'Content-Type': undefined,
+            },
+        });
     },
     
     async update(id: number, data: ProductFormData) {
-        const response = await api.post(
-            `/admin/products/${id}`,
-            toFormData(data)
-        );
+        const formData = toFormData(data);
     
-        return response.data;
+        formData.append('_method', 'PUT');
+    
+        return api.post(`/admin/products/${id}`, formData, {
+            headers: {
+                'Content-Type': undefined,
+            },
+        });
     },
 
     async delete(id: number) {
