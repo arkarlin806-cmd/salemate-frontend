@@ -10,7 +10,9 @@ import productService, {
 import categoryService, {
     type Category,
 } from '../../../services/categoryService';
-
+import {
+    useBusinessSettings,
+} from '../../../context/BusinessSettingsContext';
 const API_URL = (
     import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000'
 ).replace(/\/$/, '');
@@ -30,7 +32,7 @@ function ProductManagement() {
 
     const [loading, setLoading] = useState(true);
     const [view, setView] = useState<'grid' | 'list'>('grid');
-
+    const { formatCurrency } = useBusinessSettings();
     const loadProducts = useCallback(async () => {
         setLoading(true);
 
@@ -626,9 +628,9 @@ function ProductManagement() {
                                                 </p>
 
                                                 <p className="mt-1 text-xl font-black tracking-tight text-slate-900">
-                                                    {firstVariant
-                                                        ? formatPrice(firstVariant.price)
-                                                        : '—'}
+                                                {firstVariant
+                                                    ? formatCurrency(firstVariant.price)
+                                                    : '—'}
                                                     <span className="ml-1 text-xs font-bold text-slate-400">
                                                         MMK
                                                     </span>
@@ -720,8 +722,11 @@ function ProductManagement() {
                                             </span>
 
                                             <span>
-                                                Price: <strong className="text-slate-900">
-                                                    {firstVariant ? `${formatPrice(firstVariant.price)} MMK` : '—'}
+                                                Price:{' '}
+                                                <strong className="text-slate-900">
+                                                    {firstVariant
+                                                        ? formatCurrency(firstVariant.price)
+                                                        : '—'}
                                                 </strong>
                                             </span>
                                         </div>
