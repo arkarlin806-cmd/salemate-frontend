@@ -1,5 +1,11 @@
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+    useCallback,
+    useEffect,
+    useMemo,
+    useRef,
+    useState,
+} from 'react';
 
 import {
     Search,
@@ -92,105 +98,271 @@ export default function ConversationManagement() {
         message: string;
     } | null>(null);
 
-    // Load conversations
-    const loadConversations = useCallback(async () => {
-        setLoading(true);
-        setError('');
+    // ==========================================
+    // REFS
+    // ==========================================
 
-        try {
-            const response = await conversationService.getAll({
-                search: search || undefined,
-                status: status || undefined,
-                channel: channel || undefined,
-                per_page: 50,
-            });
+    const selectedIdRef = useRef<number | null>(null);
 
-            const items: Conversation[] =
-                response.data.data?.data ?? [];
+    const messagesContainerRef = useRef<HTMLDivElement | null>(null);
 
-            setConversations(items);
+    const autoScrollRef = useRef(true);
 
-            if (selected) {
-                const updated = items.find(
-                    (item) => item.id === selected.id
-                );
+    const listFetchInFlightRef = useRef(false);
 
-                if (updated) {
-                    setSelected((previous) =>
-                        previous?.id === updated.id
-                            ? { ...previous, ...updated }
-                            : previous
+    const detailFetchInFlightRef = useRef(false);
+
+    // Keep selected conversation ID synchronized
+    useEffect(() => {
+        selectedIdRef.current = selected?.id ?? null;
+    }, [selected?.id]);
+
+    // ==========================================
+    // LOAD CONVERSATIONS
+    // ==========================================
+
+    const loadConversations = useCallback(
+        async (background = false) => {
+            if (listFetchInFlightRef.current) {
+                return;
+            }
+
+            listFetchInFlightRef.current = true;
+
+            if (!background) {
+                setLoading(true);
+                setError('');
+            }
+
+            try {
+                const response = await conversationService.getAll({
+                    search: search || undefined,
+                    status: status || undefined,
+                    channel: channel || undefined,
+                    per_page: 50,
+                });
+
+                const items: Conversation[] =
+                    response.data.data?.data ?? [];
+
+                setConversations(items);
+
+                // Update selected conversation without removing its detail
+                const currentSelectedId = selectedIdRef.current;
+
+                if (currentSelectedId !== null) {
+                    const updated = items.find(
+                        (item) => item.id === currentSelectedId
                     );
-                } else {
-                    setSelected(null);
-                    setMessages([]);
+
+                    if (updated) {
+                        setSelected((previous) =>
+                            previous?.id === updated.id
+                                ? { ...previous, ...updated }
+                                : previous
+                        );
+                    }
+                }
+            } catch (err: any) {
+                if (!background) {
+                    setError(
+                        err?.response?.data?.message ??
+                        'Conversations ကို ရယူလို့မရပါ။'
+                    );
+                }
+            } finally {
+                listFetchInFlightRef.current = false;
+
+                if (!background) {
+                    setLoading(false);
                 }
             }
-        } catch (err: any) {
-            setError(
-                err?.response?.data?.message ??
-                'Conversations ကို ရယူလို့မရပါ။'
-            );
-        } finally {
-            setLoading(false);
-        }
-    }, [search, status, channel, selected]);
+        },
+        [search, status, channel]
+    );
 
-    // Auto load and search debounce
+    // Initial load and filter/search changes
     useEffect(() => {
         const timer = window.setTimeout(() => {
-            void loadConversations();
+            void loadConversations(false);
         }, 300);
 
         return () => window.clearTimeout(timer);
     }, [loadConversations]);
 
-    // Open conversation
+    // Background conversation list polling: every 5 seconds
+    useEffect(() => {
+        const timer = window.setInterval(() => {
+            if (document.visibilityState === 'visible') {
+                void loadConversations(true);
+            }
+        }, 5000);
+
+        return () => window.clearInterval(timer);
+    }, [loadConversations]);
+
+    // ==========================================
+    // OPEN CONVERSATION
+    // ==========================================
+
     const openConversation = async (conversation: Conversation) => {
+        selectedIdRef.current = conversation.id;
+
         setSelected(conversation);
         setMessages([]);
+
+        autoScrollRef.current = true;
+
         setDetailLoading(true);
         setError('');
         setReplyNotice(null);
         setReplyText('');
         setPendingIdempotencyKey(null);
 
+        detailFetchInFlightRef.current = true;
+
         try {
             const response = await conversationService.getById(
                 conversation.id
             );
 
+            // Ignore stale response when user switches conversation
+            if (selectedIdRef.current !== conversation.id) {
+                return;
+            }
+
             const detail = response.data.data;
 
             setSelected(detail.conversation);
-            setMessages(detail.messages?.data ?? []);
+
+            const sortedMessages = [
+                ...(detail.messages?.data ?? []),
+            ].sort((a, b) => a.id - b.id);
+
+            setMessages(sortedMessages);
         } catch (err: any) {
-            setError(
-                err?.response?.data?.message ??
-                'Conversation detail ကို ရယူလို့မရပါ။'
-            );
+            if (selectedIdRef.current === conversation.id) {
+                setError(
+                    err?.response?.data?.message ??
+                    'Conversation detail ကို ရယူလို့မရပါ။'
+                );
+            }
         } finally {
-            setDetailLoading(false);
+            detailFetchInFlightRef.current = false;
+
+            if (selectedIdRef.current === conversation.id) {
+                setDetailLoading(false);
+            }
         }
     };
 
-    // Refresh selected conversation
+    // ==========================================
+    // REFRESH SELECTED CONVERSATION
+    // ==========================================
+
     const refreshSelectedConversation = async (id: number) => {
         const response = await conversationService.getById(id);
 
         const detail = response.data.data;
 
+        // Prevent old conversation response replacing current conversation
+        if (selectedIdRef.current !== id) {
+            return;
+        }
+
         setSelected((previous) =>
             previous?.id === id
-                ? detail.conversation
+                ? {
+                    ...previous,
+                    ...detail.conversation,
+                }
                 : previous
         );
 
-        setMessages(detail.messages?.data ?? []);
+        const nextMessages: ConversationMessage[] = [
+            ...(detail.messages?.data ?? []),
+        ].sort((a, b) => a.id - b.id);
+
+        setMessages((previous) => {
+            const unchanged =
+                previous.length === nextMessages.length &&
+                previous.every((message, index) => {
+                    const next = nextMessages[index];
+
+                    return (
+                        message.id === next.id &&
+                        message.content === next.content &&
+                        message.status === next.status &&
+                        message.created_at === next.created_at
+                    );
+                });
+
+            return unchanged ? previous : nextMessages;
+        });
     };
 
-    // Change conversation status
-    const changeStatus = async (nextStatus: ConversationStatus) => {
+    // ==========================================
+    // AUTO REFRESH CHAT DETAIL
+    // ==========================================
+
+    useEffect(() => {
+        const conversationId = selected?.id;
+
+        if (!conversationId) return;
+
+        const refreshDetail = async () => {
+            if (
+                document.visibilityState !== 'visible' ||
+                detailFetchInFlightRef.current
+            ) {
+                return;
+            }
+
+            detailFetchInFlightRef.current = true;
+
+            try {
+                await refreshSelectedConversation(conversationId);
+            } catch (err) {
+                console.error(
+                    'Conversation auto-refresh failed:',
+                    err
+                );
+            } finally {
+                detailFetchInFlightRef.current = false;
+            }
+        };
+
+        const timer = window.setInterval(() => {
+            void refreshDetail();
+        }, 3000);
+
+        return () => window.clearInterval(timer);
+    }, [selected?.id]);
+
+    // ==========================================
+    // AUTO SCROLL TO BOTTOM
+    // ==========================================
+
+    useEffect(() => {
+        const container = messagesContainerRef.current;
+
+        if (!container || !autoScrollRef.current) {
+            return;
+        }
+
+        container.scrollTo({
+            top: container.scrollHeight,
+            behavior: 'smooth',
+        });
+    }, [messages]);
+
+    // ==========================================
+    // CHANGE CONVERSATION STATUS
+    // ==========================================
+
+    const changeStatus = async (
+        nextStatus: ConversationStatus
+    ) => {
         if (
             !selected ||
             updating ||
@@ -236,18 +408,23 @@ export default function ConversationManagement() {
         }
     };
 
-    // Pause or resume AI
+    // ==========================================
+    // PAUSE / RESUME AI
+    // ==========================================
+
     const toggleAiHandover = async () => {
         if (!selected || handoverLoading) return;
 
         const conversationId = selected.id;
+
+        const wasPaused = Boolean(selected.ai_paused_at);
 
         setHandoverLoading(true);
         setError('');
         setReplyNotice(null);
 
         try {
-            if (selected.ai_paused_at) {
+            if (wasPaused) {
                 await conversationService.resumeAi(conversationId);
             } else {
                 await conversationService.pauseAi(
@@ -260,12 +437,12 @@ export default function ConversationManagement() {
 
             setReplyNotice({
                 type: 'success',
-                message: selected.ai_paused_at
+                message: wasPaused
                     ? 'AI has been resumed successfully.'
                     : 'AI has been paused. You can reply manually.',
             });
 
-            await loadConversations();
+            await loadConversations(true);
         } catch (err: any) {
             setReplyNotice({
                 type: 'error',
@@ -278,7 +455,10 @@ export default function ConversationManagement() {
         }
     };
 
-    // Human reply
+    // ==========================================
+    // HUMAN REPLY
+    // ==========================================
+
     const sendHumanReply = async () => {
         if (!selected || replyLoading) return;
 
@@ -329,7 +509,8 @@ export default function ConversationManagement() {
             setPendingIdempotencyKey(null);
 
             await refreshSelectedConversation(conversationId);
-            await loadConversations();
+
+            await loadConversations(true);
         } catch (err: any) {
             setReplyNotice({
                 type: 'error',
@@ -344,7 +525,10 @@ export default function ConversationManagement() {
         }
     };
 
-    // Statistics
+    // ==========================================
+    // STATISTICS
+    // ==========================================
+
     const stats = useMemo(() => ({
         total: conversations.length,
 
@@ -361,11 +545,15 @@ export default function ConversationManagement() {
         ).length,
     }), [conversations]);
 
+    // ==========================================
+    // UI
+    // ==========================================
+
     return (
-        <div className="min-h-screen space-y-6 bg-slate-50/70 p-4 md:p-7">
+        <div className="flex h-dvh flex-col gap-5 overflow-hidden bg-slate-50/70 p-4 md:gap-6 md:p-7">
 
             {/* Header */}
-            <div className="flex flex-col justify-between gap-4 md:flex-row md:items-center">
+            <div className="flex shrink-0 flex-col justify-between gap-4 md:flex-row md:items-center">
                 <div>
                     <div className="mb-2 flex items-center gap-2 text-sm font-semibold text-indigo-600">
                         <MessageCircle size={17} />
@@ -383,9 +571,9 @@ export default function ConversationManagement() {
 
                 <button
                     type="button"
-                    onClick={() => void loadConversations()}
+                    onClick={() => void loadConversations(true)}
                     disabled={loading}
-                    className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm font-bold text-slate-700 shadow-sm transition hover:bg-slate-100 disabled:opacity-50"
+                    className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm font-bold text-slate-700 shadow-sm transition hover:bg-slate-100 disabled:opacity-50"
                 >
                     <RefreshCw
                         size={16}
@@ -397,8 +585,9 @@ export default function ConversationManagement() {
 
             {/* Error */}
             {error && (
-                <div className="flex items-center gap-2 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">
+                <div className="flex shrink-0 items-center gap-2 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">
                     <AlertCircle size={17} />
+
                     <span>{error}</span>
 
                     <button
@@ -412,7 +601,7 @@ export default function ConversationManagement() {
             )}
 
             {/* Statistics */}
-            <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+            <div className="grid shrink-0 grid-cols-2 gap-3 lg:grid-cols-4">
                 {[
                     {
                         label: 'Total Conversations',
@@ -452,7 +641,10 @@ export default function ConversationManagement() {
                         >
                             <div className="flex items-center justify-between">
                                 <div className={`rounded-xl p-2.5 ${stat.bg}`}>
-                                    <Icon size={19} className={stat.color} />
+                                    <Icon
+                                        size={19}
+                                        className={stat.color}
+                                    />
                                 </div>
 
                                 <span className="text-2xl font-black text-slate-900">
@@ -469,12 +661,16 @@ export default function ConversationManagement() {
             </div>
 
             {/* Inbox */}
-            <div className="grid min-h-[680px] overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm lg:grid-cols-[380px_minmax(0,1fr)]">
+            <div className="grid min-h-0 flex-1 grid-rows-[minmax(180px,0.8fr)_minmax(260px,1.2fr)] overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm lg:grid-cols-[380px_minmax(0,1fr)] lg:grid-rows-1">
 
-                {/* Conversation List */}
-                <section className="flex min-h-[500px] flex-col border-b border-slate-200 lg:border-b-0 lg:border-r">
+                {/* ================================== */}
+                {/* LEFT: CONVERSATION LIST */}
+                {/* ================================== */}
 
-                    <div className="space-y-3 border-b border-slate-100 p-4">
+                <section className="flex min-h-0 flex-col overflow-hidden border-b border-slate-200 lg:border-b-0 lg:border-r">
+
+                    {/* Search & Filters */}
+                    <div className="shrink-0 space-y-3 border-b border-slate-100 p-4">
                         <div className="relative">
                             <Search
                                 size={17}
@@ -522,8 +718,15 @@ export default function ConversationManagement() {
                         </div>
                     </div>
 
-                    <div className="flex-1 overflow-y-auto">
-                        {loading ? (
+                    {/* Scrollable Conversation List */}
+                    <div
+                        className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain"
+                        style={{
+                            scrollbarWidth: 'thin',
+                            scrollbarColor: '#94a3b8 transparent',
+                        }}
+                    >
+                        {loading && conversations.length === 0 ? (
                             <div className="p-8 text-center text-sm text-slate-400">
                                 Loading conversations...
                             </div>
@@ -545,6 +748,7 @@ export default function ConversationManagement() {
                         ) : (
                             conversations.map((item) => {
                                 const active = selected?.id === item.id;
+
                                 const latest = item.messages?.[0];
 
                                 return (
@@ -616,10 +820,13 @@ export default function ConversationManagement() {
                     </div>
                 </section>
 
-                {/* Conversation Detail */}
-                <section className="flex fiexd overflow-y-auto min-h-[400px] flex-col">
+                {/* ================================== */}
+                {/* RIGHT: CONVERSATION DETAIL */}
+                {/* ================================== */}
+
+                <section className="flex min-h-0 flex-col overflow-hidden">
                     {!selected ? (
-                        <div className="flex flex-1 flex-col items-center justify-center p-8 text-center">
+                        <div className="flex min-h-0 flex-1 flex-col items-center justify-center p-8 text-center">
                             <div className="rounded-3xl bg-indigo-50 p-6">
                                 <MessageCircle
                                     size={42}
@@ -638,16 +845,16 @@ export default function ConversationManagement() {
                     ) : (
                         <>
                             {/* Chat Header */}
-                            <div className="flex flex-col justify-between gap-3 border-b border-slate-100 p-4 sm:flex-row sm:items-center">
+                            <div className="flex shrink-0 flex-col justify-between gap-3 border-b border-slate-100 p-4 sm:flex-row sm:items-center">
                                 <div className="flex items-center gap-3">
-                                    <div className="flex h-11 w-11 items-center justify-center rounded-full bg-indigo-100 font-black text-indigo-700">
+                                    <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-indigo-100 font-black text-indigo-700">
                                         {(selected.customer_name || 'C')
                                             .charAt(0)
                                             .toUpperCase()}
                                     </div>
 
-                                    <div>
-                                        <h2 className="font-black text-slate-900">
+                                    <div className="min-w-0">
+                                        <h2 className="truncate font-black text-slate-900">
                                             {selected.customer_name ||
                                                 selected.customer_username ||
                                                 `Customer #${selected.id}`}
@@ -663,7 +870,7 @@ export default function ConversationManagement() {
                                     </div>
                                 </div>
 
-                                <div className="flex flex-wrap items-center gap-2">
+                                <div className="flex shrink-0 flex-wrap items-center gap-2">
                                     <button
                                         type="button"
                                         onClick={() => void toggleAiHandover()}
@@ -675,7 +882,10 @@ export default function ConversationManagement() {
                                         }`}
                                     >
                                         {handoverLoading ? (
-                                            <Loader2 size={15} className="animate-spin" />
+                                            <Loader2
+                                                size={15}
+                                                className="animate-spin"
+                                            />
                                         ) : selected.ai_paused_at ? (
                                             <Play size={15} />
                                         ) : (
@@ -707,7 +917,7 @@ export default function ConversationManagement() {
                             </div>
 
                             {/* Customer Info */}
-                            <div className="grid grid-cols-2 gap-3 border-b border-slate-100 bg-slate-50/70 p-4 md:grid-cols-3">
+                            <div className="grid shrink-0 grid-cols-2 gap-3 border-b border-slate-100 bg-slate-50/70 p-4 md:grid-cols-3">
                                 <div>
                                     <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
                                         External ID
@@ -743,8 +953,26 @@ export default function ConversationManagement() {
                                 </div>
                             </div>
 
-                            {/* Messages */}
-                            <div className="flex-1 space-y-5 overflow-y-auto bg-slate-50/60 p-4 md:p-6">
+                            {/* Messages - Independent Scroll */}
+                            <div
+                                ref={messagesContainerRef}
+                                onScroll={(event) => {
+                                    const element = event.currentTarget;
+
+                                    const distanceFromBottom =
+                                        element.scrollHeight -
+                                        element.scrollTop -
+                                        element.clientHeight;
+
+                                    autoScrollRef.current =
+                                        distanceFromBottom < 120;
+                                }}
+                                className="min-h-0 flex-1 space-y-5 overflow-x-hidden overflow-y-auto overscroll-contain bg-slate-50/60 p-4 md:p-6"
+                                style={{
+                                    scrollbarWidth: 'thin',
+                                    scrollbarColor: '#94a3b8 transparent',
+                                }}
+                            >
                                 {detailLoading ? (
                                     <div className="py-12 text-center text-sm text-slate-400">
                                         Loading messages...
@@ -790,7 +1018,7 @@ export default function ConversationManagement() {
                                                         )}
                                                     </div>
 
-                                                    <div>
+                                                    <div className="min-w-0">
                                                         <div
                                                             className={`rounded-2xl px-4 py-3 shadow-sm ${
                                                                 isCustomer
@@ -830,7 +1058,7 @@ export default function ConversationManagement() {
                             </div>
 
                             {/* Human Handover & Reply Composer */}
-                            <div className="space-y-3 border-t border-slate-100 bg-white p-4">
+                            <div className="shrink-0 space-y-3 border-t border-slate-100 bg-white p-4">
 
                                 {replyNotice && (
                                     <div
@@ -858,11 +1086,13 @@ export default function ConversationManagement() {
                                     </div>
                                 )}
 
-                                <div className={`flex items-center gap-2 rounded-xl p-3 ${
-                                    selected.ai_paused_at
-                                        ? 'border border-amber-200 bg-amber-50'
-                                        : 'border border-emerald-200 bg-emerald-50'
-                                }`}>
+                                <div
+                                    className={`flex items-center gap-2 rounded-xl p-3 ${
+                                        selected.ai_paused_at
+                                            ? 'border border-amber-200 bg-amber-50'
+                                            : 'border border-emerald-200 bg-emerald-50'
+                                    }`}
+                                >
                                     <Bot
                                         size={18}
                                         className={
@@ -873,11 +1103,13 @@ export default function ConversationManagement() {
                                     />
 
                                     <div className="min-w-0 flex-1">
-                                        <p className={`text-xs font-bold ${
-                                            selected.ai_paused_at
-                                                ? 'text-amber-800'
-                                                : 'text-emerald-800'
-                                        }`}>
+                                        <p
+                                            className={`text-xs font-bold ${
+                                                selected.ai_paused_at
+                                                    ? 'text-amber-800'
+                                                    : 'text-emerald-800'
+                                            }`}
+                                        >
                                             {selected.ai_paused_at
                                                 ? 'Human handover active'
                                                 : 'AI is active'}
