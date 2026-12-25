@@ -550,8 +550,8 @@ export default function ConversationManagement() {
     // ==========================================
 
     return (
-        <div className="flex h-dvh flex-col gap-5 overflow-hidden bg-slate-50/70 p-4 md:gap-6 md:p-7">
-
+        // <div className="flex h-dvh flex-col gap-5 overflow-hidden bg-slate-50/70 p-4 md:gap-6 md:p-7">
+        <div className="flex min-h-dvh h-auto flex-col gap-5 overflow-visible bg-slate-50/70 p-4 md:gap-6 md:p-7">
             {/* Header */}
             <div className="flex shrink-0 flex-col justify-between gap-4 md:flex-row md:items-center">
                 <div>
