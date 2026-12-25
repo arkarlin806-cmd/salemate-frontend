@@ -32,14 +32,14 @@ export const getCsrfCookie = async (): Promise<void> => {
 api.interceptors.response.use(
     response => response,
     error => {
-        console.error(
-            'API Error:',
-            error.response?.status,
-            error.response?.data || error.message
-        );
+        console.error('===== API ERROR =====');
+        console.error('URL:', error.config?.url);
+        console.error('METHOD:', error.config?.method);
+        console.error('STATUS:', error.response?.status);
+        console.error('RESPONSE:', error.response?.data);
+        console.error('VALIDATION:', error.response?.data?.errors);
 
         return Promise.reject(error);
     }
 );
-
 export default api;

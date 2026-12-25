@@ -96,11 +96,13 @@ function toFormData(data: ProductFormData): FormData {
         });
     });
 
-    data.images.forEach((image) => {
-        if (image instanceof File) {
-            formData.append('images[]', image, image.name);
-        }
-    });
+    
+        data.images.forEach((image) => {
+            if (image instanceof File) {
+                formData.append('images[]', image, image.name);
+            }
+        });
+
     return formData;
 }
 
