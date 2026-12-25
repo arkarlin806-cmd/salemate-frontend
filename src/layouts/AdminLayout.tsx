@@ -32,8 +32,7 @@ const navigation = [
     {
         title: 'AI & SYSTEM',
         items: [
-            { label: 'AI Agent', path: '/admin/ai-agent', icon: '🤖' },
-            { label: 'Telegram', path: '/admin/telegram-connections', icon: '🤖' },
+            { label: 'AI Agent', path: '/admin/telegram-connections', icon: '🤖' },
             { label: 'Conversations', path: '/admin/conversations', icon: '💬' },
             { label: 'Activity Logs', path: '/admin/activity-logs', icon: '📋' },
             { label: 'Settings', path: '/admin/settings', icon: '⚙' },
