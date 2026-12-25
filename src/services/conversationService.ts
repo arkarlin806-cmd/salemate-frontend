@@ -32,6 +32,10 @@ export interface Conversation {
     created_at: string;
     updated_at: string;
 
+    ai_paused_at?: string | null;
+    ai_paused_by?: number | null;
+    ai_pause_reason?: string | null;
+
     agent?: {
         id: number;
         name: string;
@@ -53,6 +57,11 @@ export interface ConversationFilters {
     status?: ConversationStatus;
     per_page?: number;
     page?: number;
+}
+
+export interface HumanReplyPayload {
+    message: string;
+    idempotency_key: string;
 }
 
 interface PaginatedResponse<T> {
@@ -81,24 +90,52 @@ interface ConversationStatusResponse {
     data: Conversation;
 }
 
+interface ConversationActionResponse {
+    success: boolean;
+    message: string;
+    data?: {
+        dispatched?: number;
+        failed?: number;
+        outbound_message_id?: number;
+        conversation_id?: number;
+        status?: string;
+        ai_paused?: boolean;
+        idempotency_key?: string;
+    };
+}
+
 export const conversationService = {
-    // Get all conversations
     getAll: (filters: ConversationFilters = {}) =>
         api.get<ConversationListResponse>(
             '/admin/conversations',
             { params: filters }
         ),
 
-    // Get conversation detail and messages
     getById: (id: number) =>
         api.get<ConversationDetailResponse>(
             `/admin/conversations/${id}`
         ),
 
-    // Update conversation status
     updateStatus: (id: number, status: ConversationStatus) =>
         api.patch<ConversationStatusResponse>(
             `/admin/conversations/${id}/status`,
             { status }
+        ),
+
+    pauseAi: (id: number, reason?: string) =>
+        api.post<ConversationActionResponse>(
+            `/admin/conversations/${id}/pause-ai`,
+            { reason }
+        ),
+
+    resumeAi: (id: number) =>
+        api.post<ConversationActionResponse>(
+            `/admin/conversations/${id}/resume-ai`
+        ),
+
+    reply: (id: number, payload: HumanReplyPayload) =>
+        api.post<ConversationActionResponse>(
+            `/admin/conversations/${id}/reply`,
+            payload
         ),
 };

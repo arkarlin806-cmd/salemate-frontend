@@ -1,5 +1,6 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
+
 import {
     Search,
     MessageCircle,
@@ -11,6 +12,10 @@ import {
     X,
     MessageSquare,
     Bot,
+    Send,
+    Pause,
+    Play,
+    Loader2,
 } from 'lucide-react';
 
 import {
@@ -48,6 +53,16 @@ const channelLabel = (value?: string): string => {
     return value.charAt(0).toUpperCase() + value.slice(1);
 };
 
+const createIdempotencyKey = (): string => {
+    if (typeof crypto !== 'undefined' && crypto.randomUUID) {
+        return `human-reply-${crypto.randomUUID()}`;
+    }
+
+    return `human-reply-${Date.now()}-${Math.random()
+        .toString(36)
+        .slice(2)}`;
+};
+
 export default function ConversationManagement() {
     const [conversations, setConversations] = useState<Conversation[]>([]);
     const [selected, setSelected] = useState<Conversation | null>(null);
@@ -58,11 +73,24 @@ export default function ConversationManagement() {
     const [status, setStatus] = useState<ConversationStatus | ''>('');
     const [channel, setChannel] = useState<ConversationChannel | ''>('');
 
-    const [loading, setLoading] = useState<boolean>(true);
-    const [detailLoading, setDetailLoading] = useState<boolean>(false);
-    const [updating, setUpdating] = useState<boolean>(false);
+    const [loading, setLoading] = useState(true);
+    const [detailLoading, setDetailLoading] = useState(false);
+    const [updating, setUpdating] = useState(false);
 
-    const [error, setError] = useState<string>('');
+    const [handoverLoading, setHandoverLoading] = useState(false);
+    const [replyLoading, setReplyLoading] = useState(false);
+
+    const [replyText, setReplyText] = useState('');
+
+    const [pendingIdempotencyKey, setPendingIdempotencyKey] =
+        useState<string | null>(null);
+
+    const [error, setError] = useState('');
+
+    const [replyNotice, setReplyNotice] = useState<{
+        type: 'success' | 'error';
+        message: string;
+    } | null>(null);
 
     // Load conversations
     const loadConversations = useCallback(async () => {
@@ -77,7 +105,6 @@ export default function ConversationManagement() {
                 per_page: 50,
             });
 
-            // Laravel pagination response
             const items: Conversation[] =
                 response.data.data?.data ?? [];
 
@@ -85,11 +112,15 @@ export default function ConversationManagement() {
 
             if (selected) {
                 const updated = items.find(
-                    (item: Conversation) => item.id === selected.id
+                    (item) => item.id === selected.id
                 );
 
                 if (updated) {
-                    setSelected(updated);
+                    setSelected((previous) =>
+                        previous?.id === updated.id
+                            ? { ...previous, ...updated }
+                            : previous
+                    );
                 } else {
                     setSelected(null);
                     setMessages([]);
@@ -120,6 +151,9 @@ export default function ConversationManagement() {
         setMessages([]);
         setDetailLoading(true);
         setError('');
+        setReplyNotice(null);
+        setReplyText('');
+        setPendingIdempotencyKey(null);
 
         try {
             const response = await conversationService.getById(
@@ -129,11 +163,7 @@ export default function ConversationManagement() {
             const detail = response.data.data;
 
             setSelected(detail.conversation);
-
-            const messageItems: ConversationMessage[] =
-                detail.messages?.data ?? [];
-
-            setMessages(messageItems);
+            setMessages(detail.messages?.data ?? []);
         } catch (err: any) {
             setError(
                 err?.response?.data?.message ??
@@ -142,6 +172,21 @@ export default function ConversationManagement() {
         } finally {
             setDetailLoading(false);
         }
+    };
+
+    // Refresh selected conversation
+    const refreshSelectedConversation = async (id: number) => {
+        const response = await conversationService.getById(id);
+
+        const detail = response.data.data;
+
+        setSelected((previous) =>
+            previous?.id === id
+                ? detail.conversation
+                : previous
+        );
+
+        setMessages(detail.messages?.data ?? []);
     };
 
     // Change conversation status
@@ -163,13 +208,16 @@ export default function ConversationManagement() {
                 nextStatus
             );
 
-            const updatedConversation: Conversation =
-                response.data.data;
+            const updatedConversation = response.data.data;
 
-            setSelected(updatedConversation);
+            setSelected((previous) =>
+                previous?.id === updatedConversation.id
+                    ? { ...previous, ...updatedConversation }
+                    : previous
+            );
 
             setConversations((previous) =>
-                previous.map((item: Conversation) =>
+                previous.map((item) =>
                     item.id === updatedConversation.id
                         ? {
                             ...item,
@@ -188,24 +236,130 @@ export default function ConversationManagement() {
         }
     };
 
+    // Pause or resume AI
+    const toggleAiHandover = async () => {
+        if (!selected || handoverLoading) return;
+
+        const conversationId = selected.id;
+
+        setHandoverLoading(true);
+        setError('');
+        setReplyNotice(null);
+
+        try {
+            if (selected.ai_paused_at) {
+                await conversationService.resumeAi(conversationId);
+            } else {
+                await conversationService.pauseAi(
+                    conversationId,
+                    'Admin manually paused AI.'
+                );
+            }
+
+            await refreshSelectedConversation(conversationId);
+
+            setReplyNotice({
+                type: 'success',
+                message: selected.ai_paused_at
+                    ? 'AI has been resumed successfully.'
+                    : 'AI has been paused. You can reply manually.',
+            });
+
+            await loadConversations();
+        } catch (err: any) {
+            setReplyNotice({
+                type: 'error',
+                message:
+                    err?.response?.data?.message ??
+                    'AI handover status ပြောင်းလို့မရပါ။',
+            });
+        } finally {
+            setHandoverLoading(false);
+        }
+    };
+
+    // Human reply
+    const sendHumanReply = async () => {
+        if (!selected || replyLoading) return;
+
+        const message = replyText.trim();
+
+        if (!message) {
+            setReplyNotice({
+                type: 'error',
+                message: 'Message ရေးပေးပါ။',
+            });
+            return;
+        }
+
+        if (message.length > 4096) {
+            setReplyNotice({
+                type: 'error',
+                message: 'Message သည် 4096 characters ထက် မကျော်ရပါ။',
+            });
+            return;
+        }
+
+        const conversationId = selected.id;
+
+        const idempotencyKey =
+            pendingIdempotencyKey ?? createIdempotencyKey();
+
+        setPendingIdempotencyKey(idempotencyKey);
+        setReplyLoading(true);
+        setReplyNotice(null);
+
+        try {
+            const response = await conversationService.reply(
+                conversationId,
+                {
+                    message,
+                    idempotency_key: idempotencyKey,
+                }
+            );
+
+            setReplyNotice({
+                type: 'success',
+                message:
+                    response.data.message ??
+                    'Reply ကို Queue ထဲသို့ ထည့်ပြီးပါပြီ။',
+            });
+
+            setReplyText('');
+            setPendingIdempotencyKey(null);
+
+            await refreshSelectedConversation(conversationId);
+            await loadConversations();
+        } catch (err: any) {
+            setReplyNotice({
+                type: 'error',
+                message:
+                    err?.response?.data?.message ??
+                    'Reply request မအောင်မြင်ပါ။ ထပ်ကြိုးစားနိုင်ပါတယ်။',
+            });
+
+            // Keep message and idempotency key for safe retry.
+        } finally {
+            setReplyLoading(false);
+        }
+    };
+
     // Statistics
-    const stats = useMemo(() => {
-        return {
-            total: conversations.length,
+    const stats = useMemo(() => ({
+        total: conversations.length,
 
-            open: conversations.filter(
-                (item) => item.status === 'open'
-            ).length,
+        open: conversations.filter(
+            (item) => item.status === 'open'
+        ).length,
 
-            pending: conversations.filter(
-                (item) => item.status === 'pending'
-            ).length,
+        pending: conversations.filter(
+            (item) => item.status === 'pending'
+        ).length,
 
-            resolved: conversations.filter(
-                (item) => item.status === 'resolved'
-            ).length,
-        };
-    }, [conversations]);
+        resolved: conversations.filter(
+            (item) => item.status === 'resolved'
+        ).length,
+    }), [conversations]);
 
     return (
         <div className="min-h-screen space-y-6 bg-slate-50/70 p-4 md:p-7">
@@ -245,7 +399,6 @@ export default function ConversationManagement() {
             {error && (
                 <div className="flex items-center gap-2 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">
                     <AlertCircle size={17} />
-
                     <span>{error}</span>
 
                     <button
@@ -321,7 +474,6 @@ export default function ConversationManagement() {
                 {/* Conversation List */}
                 <section className="flex min-h-[500px] flex-col border-b border-slate-200 lg:border-b-0 lg:border-r">
 
-                    {/* Search & Filters */}
                     <div className="space-y-3 border-b border-slate-100 p-4">
                         <div className="relative">
                             <Search
@@ -370,7 +522,6 @@ export default function ConversationManagement() {
                         </div>
                     </div>
 
-                    {/* List */}
                     <div className="flex-1 overflow-y-auto">
                         {loading ? (
                             <div className="p-8 text-center text-sm text-slate-400">
@@ -392,7 +543,7 @@ export default function ConversationManagement() {
                                 </p>
                             </div>
                         ) : (
-                            conversations.map((item: Conversation) => {
+                            conversations.map((item) => {
                                 const active = selected?.id === item.id;
                                 const latest = item.messages?.[0];
 
@@ -445,6 +596,12 @@ export default function ConversationManagement() {
                                                     >
                                                         {item.status}
                                                     </span>
+
+                                                    {item.ai_paused_at && (
+                                                        <span className="rounded-md bg-amber-50 px-2 py-1 text-[10px] font-bold text-amber-700">
+                                                            AI Paused
+                                                        </span>
+                                                    )}
 
                                                     <span className="ml-auto text-[10px] text-slate-400">
                                                         {item.messages_count ?? 0} messages
@@ -506,22 +663,47 @@ export default function ConversationManagement() {
                                     </div>
                                 </div>
 
-                                <select
-                                    value={selected.status}
-                                    disabled={updating}
-                                    onChange={(e) =>
-                                        void changeStatus(
-                                            e.target.value as ConversationStatus
-                                        )
-                                    }
-                                    className={`rounded-lg border px-3 py-2 text-xs font-bold capitalize outline-none disabled:opacity-50 ${
-                                        statusStyles[selected.status]
-                                    }`}
-                                >
-                                    <option value="open">Open</option>
-                                    <option value="pending">Pending</option>
-                                    <option value="resolved">Resolved</option>
-                                </select>
+                                <div className="flex flex-wrap items-center gap-2">
+                                    <button
+                                        type="button"
+                                        onClick={() => void toggleAiHandover()}
+                                        disabled={handoverLoading}
+                                        className={`inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-xs font-bold transition disabled:cursor-not-allowed disabled:opacity-50 ${
+                                            selected.ai_paused_at
+                                                ? 'border border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
+                                                : 'border border-amber-200 bg-amber-50 text-amber-700 hover:bg-amber-100'
+                                        }`}
+                                    >
+                                        {handoverLoading ? (
+                                            <Loader2 size={15} className="animate-spin" />
+                                        ) : selected.ai_paused_at ? (
+                                            <Play size={15} />
+                                        ) : (
+                                            <Pause size={15} />
+                                        )}
+
+                                        {selected.ai_paused_at
+                                            ? 'Resume AI'
+                                            : 'Pause AI'}
+                                    </button>
+
+                                    <select
+                                        value={selected.status}
+                                        disabled={updating}
+                                        onChange={(e) =>
+                                            void changeStatus(
+                                                e.target.value as ConversationStatus
+                                            )
+                                        }
+                                        className={`rounded-lg border px-3 py-2 text-xs font-bold capitalize outline-none disabled:opacity-50 ${
+                                            statusStyles[selected.status]
+                                        }`}
+                                    >
+                                        <option value="open">Open</option>
+                                        <option value="pending">Pending</option>
+                                        <option value="resolved">Resolved</option>
+                                    </select>
+                                </div>
                             </div>
 
                             {/* Customer Info */}
@@ -647,18 +829,112 @@ export default function ConversationManagement() {
                                 )}
                             </div>
 
-                            {/* Read-only Notice */}
-                            <div className="border-t border-slate-100 bg-white p-4">
-                                <div className="flex items-center gap-3 rounded-xl border border-amber-200 bg-amber-50 p-3">
-                                    <AlertCircle
+                            {/* Human Handover & Reply Composer */}
+                            <div className="space-y-3 border-t border-slate-100 bg-white p-4">
+
+                                {replyNotice && (
+                                    <div
+                                        className={`flex items-center gap-2 rounded-xl border p-3 text-xs ${
+                                            replyNotice.type === 'success'
+                                                ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                                                : 'border-red-200 bg-red-50 text-red-700'
+                                        }`}
+                                    >
+                                        {replyNotice.type === 'success' ? (
+                                            <CheckCircle2 size={16} />
+                                        ) : (
+                                            <AlertCircle size={16} />
+                                        )}
+
+                                        <span>{replyNotice.message}</span>
+
+                                        <button
+                                            type="button"
+                                            onClick={() => setReplyNotice(null)}
+                                            className="ml-auto"
+                                        >
+                                            <X size={15} />
+                                        </button>
+                                    </div>
+                                )}
+
+                                <div className={`flex items-center gap-2 rounded-xl p-3 ${
+                                    selected.ai_paused_at
+                                        ? 'border border-amber-200 bg-amber-50'
+                                        : 'border border-emerald-200 bg-emerald-50'
+                                }`}>
+                                    <Bot
                                         size={18}
-                                        className="shrink-0 text-amber-600"
+                                        className={
+                                            selected.ai_paused_at
+                                                ? 'text-amber-600'
+                                                : 'text-emerald-600'
+                                        }
                                     />
 
-                                    <p className="text-xs leading-5 text-amber-800">
-                                        Admin chat viewing is enabled.
-                                        Human reply and AI handover will be added separately.
-                                    </p>
+                                    <div className="min-w-0 flex-1">
+                                        <p className={`text-xs font-bold ${
+                                            selected.ai_paused_at
+                                                ? 'text-amber-800'
+                                                : 'text-emerald-800'
+                                        }`}>
+                                            {selected.ai_paused_at
+                                                ? 'Human handover active'
+                                                : 'AI is active'}
+                                        </p>
+
+                                        <p className="mt-0.5 text-[11px] text-slate-500">
+                                            {selected.ai_paused_at
+                                                ? 'AI replies are paused for this conversation.'
+                                                : 'Sending a human reply will automatically pause AI.'}
+                                        </p>
+                                    </div>
+                                </div>
+
+                                <div className="space-y-2">
+                                    <textarea
+                                        value={replyText}
+                                        onChange={(e) => {
+                                            setReplyText(e.target.value);
+                                            setPendingIdempotencyKey(null);
+                                        }}
+                                        placeholder="Write a reply to your customer..."
+                                        rows={3}
+                                        maxLength={4096}
+                                        disabled={replyLoading}
+                                        className="w-full resize-y rounded-xl border border-slate-200 bg-slate-50 p-3 text-sm leading-6 text-slate-800 outline-none transition placeholder:text-slate-400 focus:border-indigo-400 focus:bg-white disabled:opacity-60"
+                                    />
+
+                                    <div className="flex items-center justify-between gap-3">
+                                        <span className="text-[11px] text-slate-400">
+                                            {replyText.length}/4096 characters
+                                        </span>
+
+                                        <button
+                                            type="button"
+                                            onClick={() => void sendHumanReply()}
+                                            disabled={
+                                                replyLoading ||
+                                                !replyText.trim()
+                                            }
+                                            className="inline-flex items-center justify-center gap-2 rounded-xl bg-indigo-600 px-5 py-3 text-xs font-bold text-white shadow-sm transition hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50"
+                                        >
+                                            {replyLoading ? (
+                                                <>
+                                                    <Loader2
+                                                        size={15}
+                                                        className="animate-spin"
+                                                    />
+                                                    Sending...
+                                                </>
+                                            ) : (
+                                                <>
+                                                    <Send size={15} />
+                                                    Send Reply
+                                                </>
+                                            )}
+                                        </button>
+                                    </div>
                                 </div>
                             </div>
                         </>
