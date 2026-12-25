@@ -7,7 +7,7 @@ import storefrontService, {
     type StoreFilters,
 } from '../../services/storefrontService';
 
-const API_URL = import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000';
+// const API_URL = import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000';
 
 const initialFilters: StoreFilters = {
     categories: [],
@@ -86,20 +86,26 @@ function Products() {
         setSort('newest');
         setPage(1);
     };
-
     const getImage = (product: StoreProduct): string | null => {
         const image =
             product.images?.find((item) => item.is_primary) ??
             product.images?.[0];
-
-        if (!image?.image_path) return null;
-
-        if (/^https?:\/\//i.test(image.image_path)) {
-            return image.image_path;
-        }
-
-        return `${API_URL}/storage/${image.image_path.replace(/^\/+/, '')}`;
+    
+        return image?.image_url || null;
     };
+    // const getImage = (product: StoreProduct): string | null => {
+    //     const image =
+    //         product.images?.find((item) => item.is_primary) ??
+    //         product.images?.[0];
+
+    //     if (!image?.image_path) return null;
+
+    //     if (/^https?:\/\//i.test(image.image_path)) {
+    //         return image.image_path;
+    //     }
+
+    //     return `${API_URL}/storage/${image.image_path.replace(/^\/+/, '')}`;
+    // };
 
     const money = (value: number | string | null | undefined) => {
         if (value === null || value === undefined || value === '') {

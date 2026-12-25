@@ -17,6 +17,7 @@ export interface StoreProductImage {
     product_id: number;
     product_variant_id: number | null;
     image_path: string;
+    image_url: string | null;
     alt_text: string | null;
     is_primary: boolean;
     sort_order: number;

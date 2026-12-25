@@ -165,9 +165,7 @@ function ProductManagement() {
         return `${API_URL}/storage/${imagePath.replace(/^\/+/, '')}`;
     };
 
-    const formatPrice = (value: number | string) => {
-        return Number(value || 0).toLocaleString('en-US');
-    };
+    
 
     const stats = useMemo(() => {
         return {
