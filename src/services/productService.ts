@@ -96,10 +96,11 @@ function toFormData(data: ProductFormData): FormData {
         });
     });
 
-    data.images.forEach((image, index) => {
-        formData.append(`images[${index}]`, image);
+    data.images.forEach((image) => {
+        if (image instanceof File) {
+            formData.append('images[]', image, image.name);
+        }
     });
-
     return formData;
 }
 
@@ -124,14 +125,16 @@ const productService = {
             '/admin/products',
             toFormData(data)
         );
+    
         return response.data;
     },
-
+    
     async update(id: number, data: ProductFormData) {
         const response = await api.post(
             `/admin/products/${id}`,
             toFormData(data)
         );
+    
         return response.data;
     },
 
