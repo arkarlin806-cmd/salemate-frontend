@@ -81,7 +81,10 @@ const storefrontService = {
     },
 
     async getProduct(slug: string) {
-        const response = await api.get(`/store/products/${encodeURIComponent(slug)}`);
+        const response = await api.get(
+            `/store/products/${encodeURIComponent(slug)}`
+        );
+
         return response.data;
     },
 };

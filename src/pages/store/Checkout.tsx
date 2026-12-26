@@ -9,11 +9,21 @@ import checkoutService, {
     type CheckoutPayload,
 } from '../../services/checkoutService';
 
-const API_URL =
-    import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000';
-
 const money = (value: number) =>
     `${Number(value || 0).toLocaleString('en-US')} MMK`;
+
+const escapeHtml = (value: string) =>
+    value.replace(/[&<>"']/g, (character) => {
+        const entities: Record<string, string> = {
+            '&': '&amp;',
+            '<': '&lt;',
+            '>': '&gt;',
+            '"': '&quot;',
+            "'": '&#039;',
+        };
+
+        return entities[character];
+    });
 
 interface FormState {
     name: string;
@@ -47,6 +57,7 @@ export default function Checkout() {
     const { cart, loading: cartLoading, clearCart } = useCart();
 
     const [form, setForm] = useState<FormState>(initialForm);
+
     const [delivery, setDelivery] = useState<DeliveryOptions>({
         services: [],
         townships: [],
@@ -122,6 +133,25 @@ export default function Checkout() {
 
     const subtotal = cart?.subtotal ?? 0;
 
+    // Private B2 images must use Laravel-generated image_url.
+    // Do not construct /storage URLs for private B2 objects.
+    const getCartImageUrl = (item: (typeof items)[number]): string | null => {
+        const cartItem = item as typeof item & {
+            image_url?: string | null;
+        };
+
+        const imageUrl = cartItem.image_url || item.image;
+
+        if (!imageUrl) return null;
+
+        // Allow an already generated absolute URL only.
+        if (/^https?:\/\//i.test(imageUrl)) {
+            return imageUrl;
+        }
+
+        return null;
+    };
+
     const handleSubmit = async (
         event: React.FormEvent<HTMLFormElement>
     ) => {
@@ -164,10 +194,10 @@ export default function Checkout() {
             title: 'Place your order?',
             html: `
                 <div class="text-left text-sm">
-                    <p><b>Name:</b> ${form.name}</p>
-                    <p><b>Phone:</b> ${form.phone}</p>
-                    <p><b>Delivery:</b> ${selectedService.name}</p>
-                    <p><b>Township:</b> ${selectedTownship.name}</p>
+                    <p><b>Name:</b> ${escapeHtml(form.name)}</p>
+                    <p><b>Phone:</b> ${escapeHtml(form.phone)}</p>
+                    <p><b>Delivery:</b> ${escapeHtml(selectedService.name)}</p>
+                    <p><b>Township:</b> ${escapeHtml(selectedTownship.name)}</p>
                     <p><b>Payment:</b> ${
                         form.payment_method === 'cod'
                             ? 'Cash on Delivery'
@@ -202,13 +232,9 @@ export default function Checkout() {
                 quantity: item.quantity,
             })),
 
-            delivery_service_id: Number(
-                form.delivery_service_id
-            ),
+            delivery_service_id: Number(form.delivery_service_id),
 
-            delivery_township_id: Number(
-                form.delivery_township_id
-            ),
+            delivery_township_id: Number(form.delivery_township_id),
 
             region: selectedTownship.region || '',
             township: selectedTownship.name,
@@ -223,8 +249,7 @@ export default function Checkout() {
 
             ...(form.payment_method === 'online'
                 ? {
-                    payment_provider:
-                        form.payment_provider.trim(),
+                    payment_provider: form.payment_provider.trim(),
                 }
                 : {}),
 
@@ -242,7 +267,8 @@ export default function Checkout() {
 
             const order = response.data;
 
-            // Order is already created. Cart cleanup is best-effort.
+            // Order has already been created.
+            // Cart cleanup is best-effort.
             try {
                 await clearCart();
             } catch (cleanupError) {
@@ -374,10 +400,7 @@ export default function Checkout() {
                                         maxLength={150}
                                         value={form.name}
                                         onChange={(e) =>
-                                            handleChange(
-                                                'name',
-                                                e.target.value
-                                            )
+                                            handleChange('name', e.target.value)
                                         }
                                         placeholder="Enter your full name"
                                         className="w-full rounded-xl border border-slate-200 px-4 py-3 outline-none transition focus:border-indigo-500 focus:ring-4 focus:ring-indigo-50"
@@ -395,10 +418,7 @@ export default function Checkout() {
                                         maxLength={30}
                                         value={form.phone}
                                         onChange={(e) =>
-                                            handleChange(
-                                                'phone',
-                                                e.target.value
-                                            )
+                                            handleChange('phone', e.target.value)
                                         }
                                         placeholder="09xxxxxxxxx"
                                         className="w-full rounded-xl border border-slate-200 px-4 py-3 outline-none focus:border-indigo-500 focus:ring-4 focus:ring-indigo-50"
@@ -415,10 +435,7 @@ export default function Checkout() {
                                         maxLength={150}
                                         value={form.email}
                                         onChange={(e) =>
-                                            handleChange(
-                                                'email',
-                                                e.target.value
-                                            )
+                                            handleChange('email', e.target.value)
                                         }
                                         placeholder="example@email.com"
                                         className="w-full rounded-xl border border-slate-200 px-4 py-3 outline-none focus:border-indigo-500 focus:ring-4 focus:ring-indigo-50"
@@ -454,16 +471,14 @@ export default function Checkout() {
                                             Select delivery service
                                         </option>
 
-                                        {delivery.services.map(
-                                            (service) => (
-                                                <option
-                                                    key={service.id}
-                                                    value={service.id}
-                                                >
-                                                    {service.name}
-                                                </option>
-                                            )
-                                        )}
+                                        {delivery.services.map((service) => (
+                                            <option
+                                                key={service.id}
+                                                value={service.id}
+                                            >
+                                                {service.name}
+                                            </option>
+                                        ))}
                                     </select>
                                 </div>
 
@@ -487,19 +502,17 @@ export default function Checkout() {
                                             Select township
                                         </option>
 
-                                        {delivery.townships.map(
-                                            (township) => (
-                                                <option
-                                                    key={township.id}
-                                                    value={township.id}
-                                                >
-                                                    {township.name}
-                                                    {township.region
-                                                        ? ` - ${township.region}`
-                                                        : ''}
-                                                </option>
-                                            )
-                                        )}
+                                        {delivery.townships.map((township) => (
+                                            <option
+                                                key={township.id}
+                                                value={township.id}
+                                            >
+                                                {township.name}
+                                                {township.region
+                                                    ? ` - ${township.region}`
+                                                    : ''}
+                                            </option>
+                                        ))}
                                     </select>
                                 </div>
 
@@ -533,10 +546,7 @@ export default function Checkout() {
                                         maxLength={255}
                                         value={form.landmark}
                                         onChange={(e) =>
-                                            handleChange(
-                                                'landmark',
-                                                e.target.value
-                                            )
+                                            handleChange('landmark', e.target.value)
                                         }
                                         placeholder="Near school, market, etc."
                                         className="w-full rounded-xl border border-slate-200 px-4 py-3 outline-none focus:border-indigo-500"
@@ -555,10 +565,7 @@ export default function Checkout() {
                                 <button
                                     type="button"
                                     onClick={() =>
-                                        handleChange(
-                                            'payment_method',
-                                            'cod'
-                                        )
+                                        handleChange('payment_method', 'cod')
                                     }
                                     className={`rounded-2xl border p-5 text-left transition ${
                                         form.payment_method === 'cod'
@@ -580,10 +587,7 @@ export default function Checkout() {
                                 <button
                                     type="button"
                                     onClick={() =>
-                                        handleChange(
-                                            'payment_method',
-                                            'online'
-                                        )
+                                        handleChange('payment_method', 'online')
                                     }
                                     className={`rounded-2xl border p-5 text-left transition ${
                                         form.payment_method === 'online'
@@ -631,7 +635,7 @@ export default function Checkout() {
                             )}
                         </section>
 
-                        {/* Note */}
+                        {/* Additional Note */}
                         <section className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
                             <h2 className="text-xl font-black text-slate-900">
                                 04. Additional Note
@@ -661,42 +665,49 @@ export default function Checkout() {
                             </h2>
 
                             <div className="mt-6 space-y-4">
-                                {items.map((item) => (
-                                    <div
-                                        key={item.id}
-                                        className="flex gap-3"
-                                    >
-                                        <div className="h-16 w-16 shrink-0 overflow-hidden rounded-xl bg-slate-100">
-                                            {item.image ? (
-                                                <img
-                                                    src={`${API_URL}/storage/${item.image}`}
-                                                    alt={item.product.name}
-                                                    className="h-full w-full object-cover"
-                                                />
-                                            ) : (
-                                                <div className="flex h-full items-center justify-center text-2xl">
-                                                    📦
-                                                </div>
-                                            )}
-                                        </div>
+                                {items.map((item) => {
+                                    const imageUrl = getCartImageUrl(item);
 
-                                        <div className="min-w-0 flex-1">
-                                            <p className="line-clamp-2 text-sm font-bold text-slate-800">
-                                                {item.product.name}
+                                    return (
+                                        <div
+                                            key={item.id}
+                                            className="flex gap-3"
+                                        >
+                                            <div className="h-16 w-16 shrink-0 overflow-hidden rounded-xl bg-slate-100">
+                                                {imageUrl ? (
+                                                    <img
+                                                        src={imageUrl}
+                                                        alt={item.product.name}
+                                                        loading="lazy"
+                                                        className="h-full w-full object-cover"
+                                                        onError={(e) => {
+                                                            e.currentTarget.style.display = 'none';
+                                                        }}
+                                                    />
+                                                ) : (
+                                                    <div className="flex h-full items-center justify-center text-2xl">
+                                                        📦
+                                                    </div>
+                                                )}
+                                            </div>
+
+                                            <div className="min-w-0 flex-1">
+                                                <p className="line-clamp-2 text-sm font-bold text-slate-800">
+                                                    {item.product.name}
+                                                </p>
+
+                                                <p className="mt-1 text-xs text-slate-500">
+                                                    {item.variant.name || item.variant.sku}
+                                                    {' '}× {item.quantity}
+                                                </p>
+                                            </div>
+
+                                            <p className="shrink-0 text-sm font-bold text-slate-900">
+                                                {money(item.line_total)}
                                             </p>
-
-                                            <p className="mt-1 text-xs text-slate-500">
-                                                {item.variant.name ||
-                                                    item.variant.sku}
-                                                {' '}× {item.quantity}
-                                            </p>
                                         </div>
-
-                                        <p className="shrink-0 text-sm font-bold text-slate-900">
-                                            {money(item.line_total)}
-                                        </p>
-                                    </div>
-                                ))}
+                                    );
+                                })}
                             </div>
 
                             <div className="my-6 border-t border-dashed border-slate-200" />
@@ -715,6 +726,7 @@ export default function Checkout() {
 
                             <div className="flex justify-between gap-3 text-lg font-black text-slate-900">
                                 <span>Product Subtotal</span>
+
                                 <span className="text-indigo-700">
                                     {money(subtotal)}
                                 </span>

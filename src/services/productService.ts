@@ -114,19 +114,15 @@ function toFormData(data: ProductFormData): FormData {
         formData.append(`variants[${index}][sku]`, variant.sku);
         formData.append(`variants[${index}][barcode]`, variant.barcode);
         formData.append(`variants[${index}][price]`, variant.price);
-
         formData.append(
             `variants[${index}][compare_at_price]`,
             variant.compare_at_price
         );
-
         formData.append(
             `variants[${index}][cost_price]`,
             variant.cost_price
         );
-
         formData.append(`variants[${index}][weight]`, variant.weight);
-
         formData.append(
             `variants[${index}][is_active]`,
             variant.is_active ? '1' : '0'
@@ -145,34 +141,12 @@ function toFormData(data: ProductFormData): FormData {
     validateImages(data.images || []);
 
     data.images.forEach((image, index) => {
-        formData.append(
-            `images[${index}]`,
-            image,
-            image.name
-        );
+        formData.append(`images[${index}]`, image, image.name);
     });
 
     return formData;
 }
-// function debugFormData(formData: FormData): void {
-//     console.group('PRODUCT FORM DATA');
 
-//     formData.forEach((value, key) => {
-//         if (value instanceof File) {
-//             console.log('IMAGE FILE:', {
-//                 key,
-//                 name: value.name,
-//                 type: value.type,
-//                 size: value.size,
-//                 isFile: true,
-//             });
-//         } else {
-//             console.log('FIELD:', key, value);
-//         }
-//     });
-
-//     console.groupEnd();
-// }
 const productService = {
     async getAll(params: {
         search?: string;
@@ -191,19 +165,19 @@ const productService = {
 
     async create(data: ProductFormData) {
         const formData = toFormData(data);
-    
+
         return api.post('/admin/products', formData, {
             headers: {
                 'Content-Type': undefined,
             },
         });
     },
-    
+
     async update(id: number, data: ProductFormData) {
         const formData = toFormData(data);
-    
+
         formData.append('_method', 'PUT');
-    
+
         return api.post(`/admin/products/${id}`, formData, {
             headers: {
                 'Content-Type': undefined,

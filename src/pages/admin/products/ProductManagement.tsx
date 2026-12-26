@@ -10,13 +10,10 @@ import productService, {
 import categoryService, {
     type Category,
 } from '../../../services/categoryService';
+
 import {
     useBusinessSettings,
 } from '../../../context/BusinessSettingsContext';
-const API_URL = (
-    import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000'
-).replace(/\/$/, '');
-
 
 function ProductManagement() {
     const [products, setProducts] = useState<Product[]>([]);
@@ -32,7 +29,9 @@ function ProductManagement() {
 
     const [loading, setLoading] = useState(true);
     const [view, setView] = useState<'grid' | 'list'>('grid');
+
     const { formatCurrency } = useBusinessSettings();
+
     const loadProducts = useCallback(async () => {
         setLoading(true);
 
@@ -83,6 +82,17 @@ function ProductManagement() {
     }, [loadProducts]);
 
     const handleDelete = async (product: Product) => {
+        const safeName = product.name.replace(
+            /[&<>"']/g,
+            (char) => ({
+                '&': '&amp;',
+                '<': '&lt;',
+                '>': '&gt;',
+                '"': '&quot;',
+                "'": '&#039;',
+            })[char] ?? char
+        );
+
         const result = await Swal.fire({
             title: 'Archive Product?',
             html: `
@@ -91,13 +101,7 @@ function ProductManagement() {
                         You are about to archive
                     </p>
                     <p style="font-weight:700;color:#0f172a;margin-top:6px">
-                        ${product.name.replace(/[&<>"']/g, (char) => ({
-                            '&': '&amp;',
-                            '<': '&lt;',
-                            '>': '&gt;',
-                            '"': '&quot;',
-                            "'": '&#039;',
-                        })[char] ?? char)}
+                        ${safeName}
                     </p>
                     <p style="color:#94a3b8;font-size:12px;margin-top:8px">
                         This product will be removed from the active catalog.
@@ -144,34 +148,20 @@ function ProductManagement() {
         }
     };
 
-    // const getProductImage = (product: Product) => {
-    //     const primary = Array.isArray(product.primary_image)
-    //         ? product.primary_image[0]
-    //         : product.primary_image;
-
-    //     const imagePath =
-    //         primary?.image_path ??
-    //         product.images?.[0]?.image_path;
-
-    //     if (!imagePath) return null;
-
-    //     if (
-    //         imagePath.startsWith('http://') ||
-    //         imagePath.startsWith('https://')
-    //     ) {
-    //         return imagePath;
-    //     }
-
-    //     return `${API_URL}/storage/${imagePath.replace(/^\/+/, '')}`;
-    // };
-
+    // Private Backblaze B2 image URL
     const getProductImage = (product: Product): string | null => {
+        const primaryImage = Array.isArray(product.primary_image)
+            ? product.primary_image[0]
+            : product.primary_image;
+
         const image =
-            product.images?.find((item) => item.is_primary) ??
-            product.images?.[0];
-    
+            primaryImage?.image_url
+                ? primaryImage
+                : product.images?.find((item) => item.is_primary) ??
+                  product.images?.[0];
+
         return image?.image_url || null;
-    };    
+    };
 
     const stats = useMemo(() => {
         return {
@@ -214,19 +204,15 @@ function ProductManagement() {
 
     return (
         <div className="min-h-screen bg-[#f6f7fb] px-4 py-6 sm:px-6 lg:px-8">
-
             <div className="mx-auto max-w-[1600px] space-y-7">
 
-                {/* ================= HEADER ================= */}
+                {/* HEADER */}
 
                 <div className="relative overflow-hidden rounded-[28px] bg-gradient-to-br from-indigo-700 via-indigo-600 to-violet-700 p-6 text-white shadow-xl shadow-indigo-200/50 sm:p-9">
-
                     <div className="pointer-events-none absolute -right-16 -top-24 h-72 w-72 rounded-full border-[35px] border-white/10" />
-
                     <div className="pointer-events-none absolute -bottom-32 right-1/3 h-64 w-64 rounded-full bg-violet-400/20 blur-3xl" />
 
                     <div className="relative z-10 flex flex-col justify-between gap-7 lg:flex-row lg:items-center">
-
                         <div>
                             <div className="mb-4 inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/10 px-3 py-1.5 text-xs font-bold uppercase tracking-widest text-indigo-100 backdrop-blur">
                                 <span className="h-2 w-2 rounded-full bg-emerald-400" />
@@ -271,20 +257,17 @@ function ProductManagement() {
                                 Create Product
                             </Link>
                         </div>
-
                     </div>
                 </div>
 
-                {/* ================= STATISTICS ================= */}
+                {/* STATISTICS */}
 
                 <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
-
                     <div className="group rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm transition hover:-translate-y-1 hover:shadow-lg">
                         <div className="flex items-center justify-between">
                             <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-indigo-50 text-2xl">
                                 📦
                             </div>
-
                             <span className="text-xs font-bold text-slate-400">
                                 CATALOG
                             </span>
@@ -308,7 +291,6 @@ function ProductManagement() {
                             <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-50 text-2xl">
                                 ✓
                             </div>
-
                             <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-[10px] font-bold text-emerald-700">
                                 LIVE
                             </span>
@@ -332,7 +314,6 @@ function ProductManagement() {
                             <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-amber-50 text-2xl">
                                 ✎
                             </div>
-
                             <span className="rounded-full bg-amber-50 px-2.5 py-1 text-[10px] font-bold text-amber-700">
                                 DRAFT
                             </span>
@@ -356,7 +337,6 @@ function ProductManagement() {
                             <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-slate-100 text-2xl">
                                 ◷
                             </div>
-
                             <span className="rounded-full bg-slate-100 px-2.5 py-1 text-[10px] font-bold text-slate-500">
                                 ARCHIVED
                             </span>
@@ -374,19 +354,16 @@ function ProductManagement() {
                             Archived products on this page
                         </p>
                     </div>
-
                 </div>
 
-                {/* ================= FILTER TOOLBAR ================= */}
+                {/* FILTER TOOLBAR */}
 
                 <div className="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-sm sm:p-5">
-
                     <div className="mb-4 flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
                         <div>
                             <h2 className="text-lg font-extrabold text-slate-900">
                                 Your Products
                             </h2>
-
                             <p className="mt-1 text-xs text-slate-400">
                                 Search, filter and manage your catalog.
                             </p>
@@ -420,7 +397,6 @@ function ProductManagement() {
                     </div>
 
                     <div className="grid gap-3 lg:grid-cols-[minmax(250px,1fr)_220px_190px_auto]">
-
                         <div className="relative">
                             <span className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-lg text-slate-400">
                                 ⌕
@@ -480,15 +456,12 @@ function ProductManagement() {
                         >
                             Reset Filters
                         </button>
-
                     </div>
-
                 </div>
 
-                {/* ================= PRODUCT CONTENT ================= */}
+                {/* PRODUCT CONTENT */}
 
                 {loading ? (
-
                     <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
                         {Array.from({ length: 8 }).map((_, index) => (
                             <div
@@ -505,9 +478,7 @@ function ProductManagement() {
                             </div>
                         ))}
                     </div>
-
                 ) : products.length === 0 ? (
-
                     <div className="rounded-3xl border border-dashed border-slate-300 bg-white px-6 py-24 text-center">
                         <div className="mx-auto flex h-20 w-20 items-center justify-center rounded-3xl bg-indigo-50 text-4xl">
                             📦
@@ -539,15 +510,14 @@ function ProductManagement() {
                             </Link>
                         </div>
                     </div>
-
                 ) : (
-
-                    <div className={
-                        view === 'grid'
-                            ? 'grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4'
-                            : 'space-y-4'
-                    }>
-
+                    <div
+                        className={
+                            view === 'grid'
+                                ? 'grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4'
+                                : 'space-y-4'
+                        }
+                    >
                         {products.map((product) => {
                             const firstVariant = product.variants?.[0];
                             const image = getProductImage(product);
@@ -558,31 +528,21 @@ function ProductManagement() {
                                 0;
 
                             return view === 'grid' ? (
-
-                                /* GRID CARD */
-
                                 <article
                                     key={product.id}
                                     className="group overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-sm transition duration-300 hover:-translate-y-1 hover:border-indigo-200 hover:shadow-xl hover:shadow-indigo-100/50"
                                 >
-
                                     <div className="relative aspect-[4/3] overflow-hidden bg-slate-100">
-
                                         {image ? (
-                                            // <img
-                                            //     src={image}
-                                            //     alt={product.name}
-                                            //     loading="lazy"
-                                            //     className="h-full w-full object-cover transition duration-700 group-hover:scale-105"
-                                            //     onError={(event) => {
-                                            //         event.currentTarget.style.display = 'none';
-                                            //     }}
-                                            // />
                                             <img
-    src={getProductImage(product) || '/placeholder.png'}
-    alt={product.name}
-    className="h-full w-full object-cover"
-/>
+                                                src={image}
+                                                alt={product.name}
+                                                loading="lazy"
+                                                className="h-full w-full object-cover transition duration-700 group-hover:scale-105"
+                                                onError={(event) => {
+                                                    event.currentTarget.style.display = 'none';
+                                                }}
+                                            />
                                         ) : (
                                             <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-slate-100 to-indigo-50">
                                                 <span className="text-6xl opacity-40">
@@ -613,11 +573,9 @@ function ProductManagement() {
                                                 {product.brand || 'No brand'}
                                             </p>
                                         </div>
-
                                     </div>
 
                                     <div className="p-5">
-
                                         <div className="flex items-start justify-between gap-3">
                                             <div className="min-w-0">
                                                 <p className="truncate text-[11px] font-bold uppercase tracking-wider text-indigo-500">
@@ -637,9 +595,9 @@ function ProductManagement() {
                                                 </p>
 
                                                 <p className="mt-1 text-xl font-black tracking-tight text-slate-900">
-                                                {firstVariant
-                                                    ? formatCurrency(firstVariant.price)
-                                                    : '—'}
+                                                    {firstVariant
+                                                        ? formatCurrency(firstVariant.price)
+                                                        : '—'}
                                                     <span className="ml-1 text-xs font-bold text-slate-400">
                                                         MMK
                                                     </span>
@@ -658,7 +616,6 @@ function ProductManagement() {
                                         </div>
 
                                         <div className="mt-5 grid grid-cols-[1fr_auto] gap-2">
-
                                             <Link
                                                 to={`/admin/products/${product.id}/edit`}
                                                 className="flex items-center justify-center rounded-xl bg-indigo-600 px-4 py-3 text-xs font-extrabold text-white transition hover:bg-indigo-700"
@@ -675,22 +632,14 @@ function ProductManagement() {
                                             >
                                                 <span className="text-lg">⌫</span>
                                             </button>
-
                                         </div>
-
                                     </div>
-
                                 </article>
-
                             ) : (
-
-                                /* LIST ROW */
-
                                 <article
                                     key={product.id}
                                     className="flex flex-col gap-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm transition hover:border-indigo-200 hover:shadow-md sm:flex-row sm:items-center"
                                 >
-
                                     <div className="h-24 w-full shrink-0 overflow-hidden rounded-xl bg-slate-100 sm:w-28">
                                         {image ? (
                                             <img
@@ -698,6 +647,9 @@ function ProductManagement() {
                                                 alt={product.name}
                                                 loading="lazy"
                                                 className="h-full w-full object-cover"
+                                                onError={(event) => {
+                                                    event.currentTarget.style.display = 'none';
+                                                }}
                                             />
                                         ) : (
                                             <div className="flex h-full items-center justify-center text-3xl">
@@ -757,21 +709,16 @@ function ProductManagement() {
                                             Archive
                                         </button>
                                     </div>
-
                                 </article>
-
                             );
                         })}
-
                     </div>
-
                 )}
 
-                {/* ================= PAGINATION ================= */}
+                {/* PAGINATION */}
 
                 {!loading && products.length > 0 && (
                     <div className="flex flex-col justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:flex-row sm:items-center">
-
                         <div>
                             <p className="text-sm font-bold text-slate-800">
                                 Page {page} of {lastPage}
@@ -805,10 +752,8 @@ function ProductManagement() {
                                 Next →
                             </button>
                         </div>
-
                     </div>
                 )}
-
             </div>
         </div>
     );

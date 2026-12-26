@@ -10,9 +10,6 @@ import storefrontService, {
 
 import { useCart } from '../../context/CartContext';
 
-const API_URL =
-    import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000';
-
 function ProductDetails() {
     const { slug } = useParams();
 
@@ -148,6 +145,7 @@ function ProductDetails() {
     };
 
     const images = product?.images ?? [];
+
     const activeImage = images[selectedImage] ?? images[0];
 
     if (loading) {
@@ -221,14 +219,18 @@ function ProductDetails() {
                     <section>
                         <div className="overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm">
                             <div className="aspect-square bg-slate-100">
-                                {activeImage ? (
+                                {activeImage?.image_url ? (
                                     <img
-                                        src={`${API_URL}/storage/${activeImage.image_path}`}
+                                        key={activeImage.id}
+                                        src={activeImage.image_url}
                                         alt={
                                             activeImage.alt_text ||
                                             product.name
                                         }
                                         className="h-full w-full object-contain"
+                                        onError={(e) => {
+                                            e.currentTarget.style.display = 'none';
+                                        }}
                                     />
                                 ) : (
                                     <div className="flex h-full items-center justify-center text-7xl">
@@ -238,6 +240,7 @@ function ProductDetails() {
                             </div>
                         </div>
 
+                        {/* Image Thumbnails */}
                         {images.length > 1 && (
                             <div className="mt-4 flex flex-wrap gap-3">
                                 {images.map((image, index) => (
@@ -253,14 +256,24 @@ function ProductDetails() {
                                                 : 'border-slate-200 hover:border-indigo-300'
                                         }`}
                                     >
-                                        <img
-                                            src={`${API_URL}/storage/${image.image_path}`}
-                                            alt={
-                                                image.alt_text ||
-                                                product.name
-                                            }
-                                            className="h-full w-full object-cover"
-                                        />
+                                        {image.image_url ? (
+                                            <img
+                                                src={image.image_url}
+                                                alt={
+                                                    image.alt_text ||
+                                                    product.name
+                                                }
+                                                loading="lazy"
+                                                className="h-full w-full object-cover"
+                                                onError={(e) => {
+                                                    e.currentTarget.style.display = 'none';
+                                                }}
+                                            />
+                                        ) : (
+                                            <div className="flex h-full items-center justify-center text-2xl">
+                                                📦
+                                            </div>
+                                        )}
                                     </button>
                                 ))}
                             </div>
@@ -327,8 +340,7 @@ function ProductDetails() {
                                                 setQuantity(1);
                                             }}
                                             className={`rounded-xl border p-3 text-left transition ${
-                                                selectedVariant?.id ===
-                                                variant.id
+                                                selectedVariant?.id === variant.id
                                                     ? 'border-indigo-600 bg-indigo-50 ring-2 ring-indigo-100'
                                                     : 'border-slate-200 hover:border-indigo-300'
                                             } disabled:cursor-not-allowed disabled:opacity-40`}
@@ -353,8 +365,7 @@ function ProductDetails() {
                                                 {money(variant.price)}
                                             </span>
 
-                                            {selectedVariant?.id ===
-                                                variant.id && (
+                                            {selectedVariant?.id === variant.id && (
                                                 <span className="mt-2 block text-xs font-bold text-indigo-600">
                                                     ✓ Selected
                                                 </span>
@@ -446,13 +457,11 @@ function ProductDetails() {
                                 {adding ? (
                                     <>
                                         <span className="h-5 w-5 animate-spin rounded-full border-2 border-white/30 border-t-white" />
-
                                         Adding to Cart...
                                     </>
                                 ) : (
                                     <>
                                         <span className="text-xl">🛒</span>
-
                                         Add to Cart
                                     </>
                                 )}

@@ -6,13 +6,12 @@ import Swal from 'sweetalert2';
 import productService, {
     type ProductFormData,
     type ProductVariant,
+    type ProductImage,
 } from '../../../services/productService';
 
 import categoryService, {
     type Category,
 } from '../../../services/categoryService';
-
-const API_URL = import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000';
 
 const emptyVariant = (): ProductVariant => ({
     name: '',
@@ -44,13 +43,14 @@ function ProductForm() {
 
     const [form, setForm] = useState<ProductFormData>(initialForm);
     const [categories, setCategories] = useState<Category[]>([]);
-    const [existingImages, setExistingImages] = useState<
-        { id: number; image_path: string; is_primary: boolean }[]
-    >([]);
+    const [existingImages, setExistingImages] = useState<ProductImage[]>([]);
     const [loading, setLoading] = useState(isEdit);
     const [saving, setSaving] = useState(false);
 
+    // Load categories and existing product data.
     useEffect(() => {
+        let cancelled = false;
+
         const loadData = async () => {
             try {
                 const categoryResponse = await categoryService.getAll({
@@ -58,10 +58,15 @@ function ProductForm() {
                     page: 1,
                 });
 
+                if (cancelled) return;
+
                 setCategories(categoryResponse.data?.data ?? []);
 
                 if (isEdit) {
                     const response = await productService.getById(Number(id));
+
+                    if (cancelled) return;
+
                     const product = response.data;
 
                     setForm({
@@ -73,40 +78,71 @@ function ProductForm() {
                         description: product.description ?? '',
                         status: product.status,
                         has_variants: Boolean(product.has_variants),
+
                         variants: product.variants?.length
                             ? product.variants.map((variant: ProductVariant) => ({
                                 ...variant,
                                 name: variant.name ?? '',
+                                sku: variant.sku ?? '',
                                 barcode: variant.barcode ?? '',
                                 price: String(variant.price ?? ''),
-                                compare_at_price: String(variant.compare_at_price ?? ''),
+                                compare_at_price: String(
+                                    variant.compare_at_price ?? ''
+                                ),
                                 cost_price: String(variant.cost_price ?? ''),
                                 weight: String(variant.weight ?? ''),
                                 attributes: variant.attributes ?? {},
                                 is_active: Boolean(variant.is_active),
                             }))
                             : [emptyVariant()],
+
                         images: [],
                     });
 
-                    setExistingImages(product.images ?? []);
+                    setExistingImages(
+                        Array.isArray(product.images)
+                            ? product.images
+                            : []
+                    );
                 }
             } catch (error) {
-                console.error(error);
+                if (cancelled) return;
+
+                console.error('Product loading error:', error);
+
                 await Swal.fire({
                     icon: 'error',
                     title: 'Unable to load product',
                     text: 'Please check your connection and try again.',
                 });
 
-                if (isEdit) navigate('/admin/products');
+                if (isEdit) {
+                    navigate('/admin/products');
+                }
             } finally {
-                setLoading(false);
+                if (!cancelled) {
+                    setLoading(false);
+                }
             }
         };
 
         void loadData();
+
+        return () => {
+            cancelled = true;
+        };
     }, [id, isEdit, navigate]);
+
+    // Clean up local image preview URLs.
+    useEffect(() => {
+        const previewUrls = form.images.map((image) =>
+            URL.createObjectURL(image)
+        );
+
+        return () => {
+            previewUrls.forEach((url) => URL.revokeObjectURL(url));
+        };
+    }, [form.images]);
 
     const updateField = <K extends keyof ProductFormData>(
         key: K,
@@ -165,12 +201,13 @@ function ProductForm() {
         }));
     };
 
+    // Handle new image selection.
     const handleImageChange = (files: FileList | null) => {
-        if (!files) return;
+        if (!files || files.length === 0) return;
 
         const selected = Array.from(files);
 
-        if (selected.length + existingImages.length > 10) {
+        if (selected.length + existingImages.length + form.images.length > 10) {
             void Swal.fire({
                 icon: 'warning',
                 title: 'Image limit reached',
@@ -204,6 +241,7 @@ function ProductForm() {
         );
     };
 
+    // Save product.
     const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
         event.preventDefault();
 
@@ -221,9 +259,14 @@ function ProductForm() {
             return;
         }
 
-        if (form.variants.some(
-            (variant) => variant.price === '' || Number(variant.price) < 0
-        )) {
+        if (
+            form.variants.some(
+                (variant) =>
+                    variant.price === '' ||
+                    !Number.isFinite(Number(variant.price)) ||
+                    Number(variant.price) < 0
+            )
+        ) {
             await Swal.fire(
                 'Invalid price',
                 'Please enter a valid price for every variant.',
@@ -260,7 +303,7 @@ function ProductForm() {
 
             navigate('/admin/products');
         } catch (error: unknown) {
-            console.error(error);
+            console.error('Product save error:', error);
 
             const message =
                 typeof error === 'object' &&
@@ -285,7 +328,9 @@ function ProductForm() {
             await Swal.fire({
                 icon: 'error',
                 title: 'Unable to save product',
-                text: validationMessages || 'Please check your form and try again.',
+                text:
+                    validationMessages ||
+                    'Please check your form and try again.',
             });
         } finally {
             setSaving(false);
@@ -304,14 +349,17 @@ function ProductForm() {
         <div className="min-h-screen bg-slate-50 px-4 py-8 sm:px-6">
             <div className="mx-auto max-w-5xl space-y-6">
 
+                {/* Header */}
                 <div className="flex flex-wrap items-center justify-between gap-3">
                     <div>
                         <p className="text-sm font-bold uppercase tracking-widest text-indigo-600">
                             Product Catalog
                         </p>
+
                         <h1 className="mt-1 text-3xl font-black text-slate-900">
                             {isEdit ? 'Edit Product' : 'Create Product'}
                         </h1>
+
                         <p className="mt-1 text-sm text-slate-500">
                             Manage product information, variants and images.
                         </p>
@@ -328,11 +376,12 @@ function ProductForm() {
 
                 <form onSubmit={handleSubmit} className="space-y-6">
 
-                    {/* Product information */}
+                    {/* Product Information */}
                     <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-7">
                         <h2 className="text-lg font-black text-slate-900">
                             Product Information
                         </h2>
+
                         <p className="mt-1 text-sm text-slate-500">
                             Basic information displayed in your catalog.
                         </p>
@@ -342,11 +391,14 @@ function ProductForm() {
                                 <label className="mb-2 block text-sm font-bold text-slate-700">
                                     Product Name *
                                 </label>
+
                                 <input
                                     required
                                     maxLength={200}
                                     value={form.name}
-                                    onChange={(e) => updateField('name', e.target.value)}
+                                    onChange={(e) =>
+                                        updateField('name', e.target.value)
+                                    }
                                     placeholder="Example: Premium Cotton T-Shirt"
                                     className="w-full rounded-xl border border-slate-200 px-4 py-3 outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"
                                 />
@@ -356,14 +408,21 @@ function ProductForm() {
                                 <label className="mb-2 block text-sm font-bold text-slate-700">
                                     Category
                                 </label>
+
                                 <select
                                     value={form.category_id}
-                                    onChange={(e) => updateField('category_id', e.target.value)}
+                                    onChange={(e) =>
+                                        updateField('category_id', e.target.value)
+                                    }
                                     className="w-full rounded-xl border border-slate-200 bg-white px-4 py-3 outline-none focus:border-indigo-500"
                                 >
                                     <option value="">Uncategorized</option>
+
                                     {categories.map((category) => (
-                                        <option key={category.id} value={category.id}>
+                                        <option
+                                            key={category.id}
+                                            value={category.id}
+                                        >
                                             {category.name}
                                         </option>
                                     ))}
@@ -374,10 +433,13 @@ function ProductForm() {
                                 <label className="mb-2 block text-sm font-bold text-slate-700">
                                     Brand
                                 </label>
+
                                 <input
                                     maxLength={150}
                                     value={form.brand}
-                                    onChange={(e) => updateField('brand', e.target.value)}
+                                    onChange={(e) =>
+                                        updateField('brand', e.target.value)
+                                    }
                                     placeholder="Brand name"
                                     className="w-full rounded-xl border border-slate-200 px-4 py-3 outline-none focus:border-indigo-500"
                                 />
@@ -387,6 +449,7 @@ function ProductForm() {
                                 <label className="mb-2 block text-sm font-bold text-slate-700">
                                     Product Status
                                 </label>
+
                                 <select
                                     value={form.status}
                                     onChange={(e) =>
@@ -407,6 +470,7 @@ function ProductForm() {
                                 <label className="mb-2 block text-sm font-bold text-slate-700">
                                     Description
                                 </label>
+
                                 <textarea
                                     rows={5}
                                     value={form.description}
@@ -427,6 +491,7 @@ function ProductForm() {
                                 <h2 className="text-lg font-black text-slate-900">
                                     Product Variants & Pricing
                                 </h2>
+
                                 <p className="mt-1 text-sm text-slate-500">
                                     Set SKU, price and stock identity for each variant.
                                 </p>
@@ -448,7 +513,10 @@ function ProductForm() {
                                 onChange={(e) => {
                                     const checked = e.target.checked;
 
-                                    if (!checked && form.variants.length > 1) {
+                                    if (
+                                        !checked &&
+                                        form.variants.length > 1
+                                    ) {
                                         void Swal.fire(
                                             'Multiple variants exist',
                                             'Remove extra variants before disabling variants.',
@@ -461,6 +529,7 @@ function ProductForm() {
                                 }}
                                 className="h-4 w-4 accent-indigo-600"
                             />
+
                             <span className="text-sm font-bold text-indigo-900">
                                 This product has multiple options (Size, Color, etc.)
                             </span>
@@ -495,10 +564,15 @@ function ProductForm() {
                                             <label className="mb-1.5 block text-xs font-bold text-slate-600">
                                                 Variant Name
                                             </label>
+
                                             <input
                                                 value={variant.name}
                                                 onChange={(e) =>
-                                                    updateVariant(index, 'name', e.target.value)
+                                                    updateVariant(
+                                                        index,
+                                                        'name',
+                                                        e.target.value
+                                                    )
                                                 }
                                                 placeholder="Black / Large"
                                                 className="w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-indigo-500"
@@ -509,6 +583,7 @@ function ProductForm() {
                                             <label className="mb-1.5 block text-xs font-bold text-slate-600">
                                                 SKU *
                                             </label>
+
                                             <input
                                                 required
                                                 value={variant.sku}
@@ -528,6 +603,7 @@ function ProductForm() {
                                             <label className="mb-1.5 block text-xs font-bold text-slate-600">
                                                 Barcode
                                             </label>
+
                                             <input
                                                 value={variant.barcode}
                                                 onChange={(e) =>
@@ -545,6 +621,7 @@ function ProductForm() {
                                             <label className="mb-1.5 block text-xs font-bold text-slate-600">
                                                 Selling Price (MMK) *
                                             </label>
+
                                             <input
                                                 type="number"
                                                 min="0"
@@ -566,6 +643,7 @@ function ProductForm() {
                                             <label className="mb-1.5 block text-xs font-bold text-slate-600">
                                                 Compare Price (MMK)
                                             </label>
+
                                             <input
                                                 type="number"
                                                 min="0"
@@ -586,6 +664,7 @@ function ProductForm() {
                                             <label className="mb-1.5 block text-xs font-bold text-slate-600">
                                                 Cost Price (MMK)
                                             </label>
+
                                             <input
                                                 type="number"
                                                 min="0"
@@ -606,6 +685,7 @@ function ProductForm() {
                                             <label className="mb-1.5 block text-xs font-bold text-slate-600">
                                                 Weight (kg)
                                             </label>
+
                                             <input
                                                 type="number"
                                                 min="0"
@@ -626,6 +706,7 @@ function ProductForm() {
                                             <label className="mb-1.5 block text-xs font-bold text-slate-600">
                                                 Size
                                             </label>
+
                                             <input
                                                 value={variant.attributes.size ?? ''}
                                                 onChange={(e) =>
@@ -644,6 +725,7 @@ function ProductForm() {
                                             <label className="mb-1.5 block text-xs font-bold text-slate-600">
                                                 Color
                                             </label>
+
                                             <input
                                                 value={variant.attributes.color ?? ''}
                                                 onChange={(e) =>
@@ -672,6 +754,7 @@ function ProductForm() {
                                             }
                                             className="accent-indigo-600"
                                         />
+
                                         Variant is active
                                     </label>
                                 </div>
@@ -679,30 +762,47 @@ function ProductForm() {
                         </div>
                     </section>
 
-                    {/* Images */}
+                    {/* Product Images */}
                     <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-7">
                         <h2 className="text-lg font-black text-slate-900">
                             Product Images
                         </h2>
+
                         <p className="mt-1 text-sm text-slate-500">
                             JPG, PNG or WEBP. Maximum 2MB per image and 10 images per product.
                         </p>
 
+                        {/* Existing B2 Images */}
                         {existingImages.length > 0 && (
                             <div className="mt-5">
                                 <p className="mb-3 text-sm font-bold text-slate-700">
                                     Existing Images
                                 </p>
-                                <div className="flex flex-wrap gap-3">
+
+                                <div className="flex flex-wrap gap-4">
                                     {existingImages.map((image) => (
-                                        <div key={image.id} className="relative">
-                                            <img
-                                                src={`${API_URL}/storage/${image.image_path}`}
-                                                alt="Product"
-                                                className="h-24 w-24 rounded-xl border border-slate-200 object-cover"
-                                            />
+                                        <div
+                                            key={image.id}
+                                            className="relative flex flex-col items-center"
+                                        >
+                                            {image.image_url ? (
+                                                <img
+                                                    src={image.image_url}
+                                                    alt={image.alt_text || 'Product image'}
+                                                    loading="lazy"
+                                                    className="h-24 w-24 rounded-xl border border-slate-200 bg-slate-50 object-cover"
+                                                    onError={(e) => {
+                                                        e.currentTarget.style.display = 'none';
+                                                    }}
+                                                />
+                                            ) : (
+                                                <div className="flex h-24 w-24 items-center justify-center rounded-xl border border-slate-200 bg-slate-100 p-2 text-center text-xs text-slate-400">
+                                                    Image unavailable
+                                                </div>
+                                            )}
+
                                             {image.is_primary && (
-                                                <span className="absolute -bottom-2 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full bg-indigo-600 px-2 py-1 text-[10px] font-bold text-white">
+                                                <span className="mt-2 rounded-full bg-indigo-600 px-3 py-1 text-[10px] font-bold text-white">
                                                     Primary
                                                 </span>
                                             )}
@@ -712,14 +812,18 @@ function ProductForm() {
                             </div>
                         )}
 
+                        {/* Upload Area */}
                         <label className="mt-5 flex min-h-36 cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed border-indigo-200 bg-indigo-50/50 p-6 text-center transition hover:bg-indigo-50">
                             <span className="text-3xl">📸</span>
+
                             <span className="mt-2 text-sm font-bold text-indigo-700">
                                 Choose product images
                             </span>
+
                             <span className="mt-1 text-xs text-slate-500">
                                 Select multiple images
                             </span>
+
                             <input
                                 type="file"
                                 accept="image/jpeg,image/png,image/webp"
@@ -732,24 +836,35 @@ function ProductForm() {
                             />
                         </label>
 
+                        {/* New Image Previews */}
                         {form.images.length > 0 && (
-                            <div className="mt-5 flex flex-wrap gap-3">
-                                {form.images.map((image, index) => (
-                                    <div key={`${image.name}-${index}`} className="relative">
-                                        <img
-                                            src={URL.createObjectURL(image)}
-                                            alt={image.name}
-                                            className="h-24 w-24 rounded-xl border border-slate-200 object-cover"
-                                        />
-                                        <button
-                                            type="button"
-                                            onClick={() => removeNewImage(index)}
-                                            className="absolute -right-2 -top-2 flex h-6 w-6 items-center justify-center rounded-full bg-red-600 text-xs font-bold text-white"
+                            <div className="mt-5">
+                                <p className="mb-3 text-sm font-bold text-slate-700">
+                                    New Images
+                                </p>
+
+                                <div className="flex flex-wrap gap-3">
+                                    {form.images.map((image, index) => (
+                                        <div
+                                            key={`${image.name}-${index}`}
+                                            className="relative"
                                         >
-                                            ×
-                                        </button>
-                                    </div>
-                                ))}
+                                            <img
+                                                src={URL.createObjectURL(image)}
+                                                alt={image.name}
+                                                className="h-24 w-24 rounded-xl border border-slate-200 object-cover"
+                                            />
+
+                                            <button
+                                                type="button"
+                                                onClick={() => removeNewImage(index)}
+                                                className="absolute -right-2 -top-2 flex h-6 w-6 items-center justify-center rounded-full bg-red-600 text-xs font-bold text-white shadow"
+                                            >
+                                                ×
+                                            </button>
+                                        </div>
+                                    ))}
+                                </div>
                             </div>
                         )}
                     </section>
@@ -772,8 +887,8 @@ function ProductForm() {
                             {saving
                                 ? 'Saving...'
                                 : isEdit
-                                ? 'Save Changes'
-                                : 'Create Product'}
+                                    ? 'Save Changes'
+                                    : 'Create Product'}
                         </button>
                     </div>
                 </form>

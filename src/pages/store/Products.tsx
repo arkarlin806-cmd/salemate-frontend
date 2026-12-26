@@ -7,12 +7,31 @@ import storefrontService, {
     type StoreFilters,
 } from '../../services/storefrontService';
 
-// const API_URL = import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000';
-
 const initialFilters: StoreFilters = {
     categories: [],
     brands: [],
 };
+
+function getImage(product: StoreProduct): string | null {
+    const primaryImage = product.images?.find(
+        (item) => item.is_primary && item.image_url
+    );
+
+    const image =
+        primaryImage ??
+        product.images?.find((item) => item.image_url) ??
+        product.images?.[0];
+
+    return image?.image_url || null;
+}
+
+function money(value: number | string | null | undefined) {
+    if (value === null || value === undefined || value === '') {
+        return 'ဈေးနှုန်း မသတ်မှတ်ရသေးပါ';
+    }
+
+    return `${Number(value).toLocaleString('en-US')} MMK`;
+}
 
 function Products() {
     const [products, setProducts] = useState<StoreProduct[]>([]);
@@ -86,53 +105,28 @@ function Products() {
         setSort('newest');
         setPage(1);
     };
-    const getImage = (product: StoreProduct): string | null => {
-        const image =
-            product.images?.find((item) => item.is_primary) ??
-            product.images?.[0];
-    
-        return image?.image_url || null;
-    };
-    // const getImage = (product: StoreProduct): string | null => {
-    //     const image =
-    //         product.images?.find((item) => item.is_primary) ??
-    //         product.images?.[0];
-
-    //     if (!image?.image_path) return null;
-
-    //     if (/^https?:\/\//i.test(image.image_path)) {
-    //         return image.image_path;
-    //     }
-
-    //     return `${API_URL}/storage/${image.image_path.replace(/^\/+/, '')}`;
-    // };
-
-    const money = (value: number | string | null | undefined) => {
-        if (value === null || value === undefined || value === '') {
-            return 'ဈေးနှုန်း မသတ်မှတ်ရသေးပါ';
-        }
-
-        return `${Number(value).toLocaleString('en-US')} MMK`;
-    };
 
     const hasActiveFilters = Boolean(
         search || categoryId || brand || minPrice || maxPrice
     );
 
+    const activeFilterCount = [
+        search,
+        categoryId,
+        brand,
+        minPrice,
+        maxPrice,
+    ].filter(Boolean).length;
+
     return (
         <div className="min-h-screen bg-[#f8f9fc] text-slate-900">
-
-           
-
             <main>
-                
                 {/* Hero Banner */}
                 <section className="relative isolate overflow-hidden bg-[#100d25]">
                     <div className="absolute -right-32 -top-40 h-[500px] w-[500px] rounded-full bg-violet-600/25 blur-[100px]" />
                     <div className="absolute -bottom-40 left-0 h-[450px] w-[450px] rounded-full bg-indigo-500/20 blur-[100px]" />
 
                     <div className="relative mx-auto grid max-w-7xl items-center gap-12 px-5 py-10 sm:px-8 sm:py-10 lg:grid-cols-[1.1fr_0.9fr] lg:py-14">
-
                         <div>
                             <div className="inline-flex items-center gap-2 rounded-full border border-violet-300/20 bg-violet-400/10 px-4 py-2 text-xs font-bold text-violet-200">
                                 <span className="h-2 w-2 animate-pulse rounded-full bg-emerald-400" />
@@ -187,9 +181,7 @@ function Products() {
                             <div className="absolute inset-0 rounded-[3rem] bg-gradient-to-br from-violet-500/30 to-indigo-500/20 blur-3xl" />
 
                             <div className="relative rounded-[2rem] border border-white/10 bg-white/[0.07] p-3 shadow-2xl backdrop-blur-xl">
-
                                 <div className="relative flex min-h-[370px] flex-col justify-between overflow-hidden rounded-[1.5rem] bg-gradient-to-br from-[#7760db] via-[#6651c5] to-[#302568] p-7 sm:min-h-[430px] sm:p-9">
-
                                     <div className="absolute -right-20 -top-20 h-64 w-64 rounded-full border border-white/10" />
                                     <div className="absolute -right-10 -top-10 h-44 w-44 rounded-full border border-white/10" />
                                     <div className="absolute -bottom-24 -left-20 h-64 w-64 rounded-full bg-fuchsia-400/20 blur-2xl" />
@@ -247,7 +239,6 @@ function Products() {
                     </div>
                 </section>
 
-
                 {/* Benefits */}
                 <section id="shop-benefits" className="border-b border-slate-200 bg-white">
                     <div className="mx-auto grid max-w-7xl grid-cols-2 gap-5 px-5 py-8 sm:px-6 md:grid-cols-4 lg:px-8">
@@ -262,21 +253,23 @@ function Products() {
                                     {item.icon}
                                 </div>
                                 <div>
-                                    <p className="text-xs font-black text-slate-800 sm:text-sm">{item.title}</p>
-                                    <p className="mt-1 text-[10px] text-slate-400 sm:text-xs">{item.desc}</p>
+                                    <p className="text-xs font-black text-slate-800 sm:text-sm">
+                                        {item.title}
+                                    </p>
+                                    <p className="mt-1 text-[10px] text-slate-400 sm:text-xs">
+                                        {item.desc}
+                                    </p>
                                 </div>
                             </div>
                         ))}
                     </div>
                 </section>
 
-
                 {/* Products */}
                 <section className="relative overflow-hidden bg-[#f8f7fc]">
                     <div className="absolute -right-40 top-10 h-96 w-96 rounded-full bg-violet-100/60 blur-3xl" />
 
                     <div className="relative mx-auto max-w-7xl px-4 py-10 sm:px-6 sm:py-10 lg:px-8">
-
                         {/* Section Heading */}
                         <div className="mb-10 flex flex-col justify-between gap-5 md:flex-row md:items-end">
                             <div>
@@ -312,7 +305,6 @@ function Products() {
 
                         {/* Filter Panel */}
                         <div className="mb-7 overflow-hidden rounded-[1.75rem] border border-slate-200/70 bg-white shadow-[0_12px_40px_rgba(30,20,70,0.05)]">
-
                             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-5 py-2 sm:px-7">
                                 <div className="flex items-center gap-3">
                                     <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-gradient-to-br from-violet-600 to-indigo-600 text-lg text-white shadow-lg shadow-violet-200">
@@ -339,7 +331,6 @@ function Products() {
 
                             {/* Desktop Filters */}
                             <div className="hidden grid-cols-12 gap-4 p-6 lg:grid">
-
                                 <div className="col-span-3">
                                     <label className="mb-2 block text-xs font-bold text-slate-500">
                                         CATEGORY
@@ -438,7 +429,7 @@ function Products() {
                                 </div>
                             </div>
 
-                            {/* Mobile Filter */}
+                            {/* Mobile Filters */}
                             <div className="p-4 lg:hidden">
                                 <div className="flex gap-2">
                                     <button
@@ -448,13 +439,7 @@ function Products() {
                                     >
                                         ⚙ Filters
                                         <span className="rounded-full bg-violet-600 px-2 py-0.5 text-[10px] text-white">
-                                            {[
-                                                search,
-                                                categoryId,
-                                                brand,
-                                                minPrice,
-                                                maxPrice,
-                                            ].filter(Boolean).length}
+                                            {activeFilterCount}
                                         </span>
                                         {mobileFilters ? '−' : '+'}
                                     </button>
@@ -607,7 +592,6 @@ function Products() {
                             </div>
                         )}
 
-                        
                         {/* Error */}
                         {error && (
                             <div className="rounded-2xl border border-red-200 bg-red-50 p-5 text-sm text-red-700">
@@ -622,7 +606,7 @@ function Products() {
                             </div>
                         )}
 
-                        {/* Loading */}
+                        {/* Loading / Products */}
                         {loading ? (
                             <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 sm:gap-6 xl:grid-cols-4">
                                 {Array.from({ length: 8 }).map((_, index) => (
@@ -665,9 +649,11 @@ function Products() {
                                     {products.map((product) => {
                                         const image = getImage(product);
 
-                                        const primaryImage = product.images?.find(
-                                            (item) => item.is_primary
-                                        );
+                                        const primaryImage =
+                                            product.images?.find(
+                                                (item) => item.is_primary && item.image_url
+                                            ) ??
+                                            product.images?.find((item) => item.image_url);
 
                                         return (
                                             <Link
@@ -677,12 +663,14 @@ function Products() {
                                             >
                                                 {/* Image */}
                                                 <div className="relative aspect-[4/4.5] overflow-hidden bg-gradient-to-br from-violet-50 to-slate-100">
-
                                                     {image ? (
                                                         <img
                                                             src={image}
                                                             alt={primaryImage?.alt_text || product.name}
                                                             loading="lazy"
+                                                            onError={(event) => {
+                                                                event.currentTarget.style.display = 'none';
+                                                            }}
                                                             className="h-full w-full object-cover transition duration-700 ease-out group-hover:scale-110"
                                                         />
                                                     ) : (
@@ -693,19 +681,16 @@ function Products() {
 
                                                     <div className="absolute inset-0 bg-gradient-to-t from-slate-950/30 via-transparent to-transparent opacity-0 transition duration-500 group-hover:opacity-100" />
 
-                                                    {/* Brand */}
                                                     {product.brand && (
                                                         <span className="absolute left-3 top-3 max-w-[80%] truncate rounded-full border border-white/70 bg-white/90 px-3 py-1.5 text-[9px] font-black uppercase tracking-wider text-slate-700 shadow-sm backdrop-blur-md sm:text-[10px]">
                                                             {product.brand}
                                                         </span>
                                                     )}
 
-                                                    {/* Variant Badge */}
                                                     <span className="absolute right-3 top-3 rounded-full border border-white/70 bg-white/90 px-2.5 py-1.5 text-[9px] font-bold text-slate-700 shadow-sm backdrop-blur-md">
                                                         {product.variants?.length ?? 0} Options
                                                     </span>
 
-                                                    {/* Hover View */}
                                                     <div className="absolute bottom-3 left-3 right-3 translate-y-5 opacity-0 transition duration-300 group-hover:translate-y-0 group-hover:opacity-100">
                                                         <div className="rounded-xl bg-white/95 py-3 text-center text-xs font-black text-violet-700 shadow-xl backdrop-blur-md">
                                                             EXPLORE PRODUCT →
@@ -715,7 +700,6 @@ function Products() {
 
                                                 {/* Product Info */}
                                                 <div className="p-3.5 sm:p-5">
-
                                                     <div className="flex items-center justify-between gap-2">
                                                         <p className="truncate text-[9px] font-black uppercase tracking-[0.13em] text-violet-600 sm:text-[10px]">
                                                             {product.category?.name || 'Collection'}
@@ -763,10 +747,16 @@ function Products() {
 
                                 {/* Pagination */}
                                 <div className="mt-12 flex flex-col items-center justify-between gap-5 rounded-[1.5rem] border border-white bg-white p-5 shadow-sm sm:flex-row">
-
                                     <p className="text-xs text-slate-500 sm:text-sm">
-                                        Showing <strong className="text-slate-900">{from ?? 0}–{to ?? 0}</strong> of{' '}
-                                        <strong className="text-slate-900">{total.toLocaleString()}</strong> products
+                                        Showing{' '}
+                                        <strong className="text-slate-900">
+                                            {from ?? 0}–{to ?? 0}
+                                        </strong>{' '}
+                                        of{' '}
+                                        <strong className="text-slate-900">
+                                            {total.toLocaleString()}
+                                        </strong>{' '}
+                                        products
                                     </p>
 
                                     <div className="flex items-center gap-3">
@@ -797,12 +787,7 @@ function Products() {
                         ) : null}
                     </div>
                 </section>
-
-
-
             </main>
-
-           
         </div>
     );
 }
